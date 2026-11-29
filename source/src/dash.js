@@ -12,7 +12,7 @@
     return Array.from(m.entries()).map(([k, o]) => ({ k, n: o.n, len: o.len })).sort((a, b) => (isLine ? b.len - a.len : b.n - a.n));
   }
   const fmtN = n => n.toLocaleString('en');
-  const km = m => m >= 1000 ? (m / 1000).toFixed(2) + ' كم' : m.toFixed(1) + ' م';
+  const km = m => (+m || 0).toLocaleString('en', { maximumFractionDigits: 1 }) + ' م'; // lengths always in metres
   function bars(rows, valKey, fmt, color) {
     const box = el('div', 'bars'); const max = Math.max(...rows.map(r => r[valKey]), 1);
     rows.forEach(r => { const row = el('div', 'bar-row'); const lab = el('span', 'bar-l', r.label); const tr = el('div', 'bar-t'); const b = el('div', 'bar-b'); b.style.width = Math.max(1, r[valKey] / max * 100) + '%'; b.style.background = r.color || color || 'var(--accent)'; tr.appendChild(b); row.append(lab, tr, el('span', 'bar-v', fmt ? fmt(r[valKey]) : fmtN(r[valKey]))); box.appendChild(row); });

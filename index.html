@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v36";
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v37";
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").then(r=>{window.GV_SWR=r}).catch(()=>{});
 const gvApply=v=>{const go=()=>location.replace(location.pathname+"?u="+v);Promise.all([window.caches?caches.keys().then(k=>Promise.all(k.map(x=>caches.delete(x)))):0,window.GV_SWR?GV_SWR.update().catch(()=>{}):0]).then(go,go)};
 const gvBar=v=>{if(document.getElementById("gvUpd")||!document.body)return;const b=document.createElement("div");b.id="gvUpd";b.textContent="🔄 فيه تحديث جديد للبرنامج — دوس هنا عشان يتحدّث";b.style.cssText="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:#1565c0;color:#fff;padding:12px 18px;border-radius:24px;font:600 15px system-ui;box-shadow:0 4px 16px #0006;cursor:pointer;direction:rtl;max-width:92vw;text-align:center";b.onclick=()=>{b.textContent="⏳ بيتحدّث...";gvApply(v)};document.body.appendChild(b)};
@@ -3743,7 +3743,7 @@ return ret;
   function lineLen(g) { const lines = g.type === 'LineString' ? [g.coordinates] : g.coordinates; let s = 0; for (const l of lines) for (let i = 1; i < l.length; i++) s += hav(l[i - 1], l[i]); return s; }
   function ringA(r) { const R = 6371008.8, d = Math.PI / 180; let s = 0; for (let i = 0; i < r.length - 1; i++) s += (r[i + 1][0] - r[i][0]) * d * (2 + Math.sin(r[i][1] * d) + Math.sin(r[i + 1][1] * d)); return Math.abs(s * R * R / 2); }
   function polyArea(g) { const ps = g.type === 'Polygon' ? [g.coordinates] : g.coordinates; let s = 0; for (const p of ps) { s += ringA(p[0]); for (let i = 1; i < p.length; i++) s -= ringA(p[i]); } return s; }
-  const fmtLen = m => m >= 1000 ? (m / 1000).toFixed(3) + ' كم' : m.toFixed(2) + ' م';
+  const fmtLen = m => (+m || 0).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' م';
   const fmtArea = a => a >= 1e6 ? (a / 1e6).toFixed(3) + ' كم²' : a.toFixed(1) + ' م²';
   function copy(t) { try { navigator.clipboard.writeText(t).then(() => toast('اتنسخ'), () => toast(t)); } catch (e) { toast(t); } }
 
@@ -6091,7 +6091,7 @@ return ret;
     return Array.from(m.entries()).map(([k, o]) => ({ k, n: o.n, len: o.len })).sort((a, b) => (isLine ? b.len - a.len : b.n - a.n));
   }
   const fmtN = n => n.toLocaleString('en');
-  const km = m => m >= 1000 ? (m / 1000).toFixed(2) + ' كم' : m.toFixed(1) + ' م';
+  const km = m => (+m || 0).toLocaleString('en', { maximumFractionDigits: 1 }) + ' م'; // lengths always in metres
   function bars(rows, valKey, fmt, color) {
     const box = el('div', 'bars'); const max = Math.max(...rows.map(r => r[valKey]), 1);
     rows.forEach(r => { const row = el('div', 'bar-row'); const lab = el('span', 'bar-l', r.label); const tr = el('div', 'bar-t'); const b = el('div', 'bar-b'); b.style.width = Math.max(1, r[valKey] / max * 100) + '%'; b.style.background = r.color || color || 'var(--accent)'; tr.appendChild(b); row.append(lab, tr, el('span', 'bar-v', fmt ? fmt(r[valKey]) : fmtN(r[valKey]))); box.appendChild(row); });
