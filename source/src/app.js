@@ -552,10 +552,25 @@
   const canvas = L.canvas({ padding: 0.5, tolerance: 8 });
   const BASEMAPS = {
     osm: { label: 'خريطة شوارع', layer: () => GV.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 22, maxNativeZoom: 19, attribution: 'Esri World Street Map', cacheKey: 'street' }) },
-    hyb: { label: 'قمر صناعي بأسماء', layer: () => L.layerGroup([GV.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 22, maxNativeZoom: 19, attribution: 'Esri World Imagery', cacheKey: 'sat' }), GV.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 22, maxNativeZoom: 19, cacheKey: 'places' }), GV.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { maxZoom: 22, maxNativeZoom: 19, cacheKey: 'roads' })]) },
-    sat: { label: 'قمر صناعي', layer: () => GV.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 22, maxNativeZoom: 19, attribution: 'Esri World Imagery', cacheKey: 'sat' }) },
+    hyb: { label: 'قمر صناعي بأسماء', layer: () => L.layerGroup([sharpest(GV.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 23, maxNativeZoom: 19, attribution: 'Esri World Imagery', cacheKey: 'sat' }), ESRI_IMG + '/tilemap/'), GV.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 22, maxNativeZoom: 19, cacheKey: 'places' }), GV.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { maxZoom: 22, maxNativeZoom: 19, cacheKey: 'roads' })]) },
+    sat: { label: 'قمر صناعي', layer: () => sharpest(GV.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 23, maxNativeZoom: 19, attribution: 'Esri World Imagery', cacheKey: 'sat' }), ESRI_IMG + '/tilemap/') },
+    wb: { label: 'قمر صناعي — تواريخ تانية', layer: () => { const tl = GV.tileLayer(wbUrl(store.get('gv_wbrel')), { maxZoom: 23, maxNativeZoom: 19, attribution: 'Esri World Imagery Wayback', cacheKey: 'wb' + (store.get('gv_wbrel') || '') }); wbList().then(L0 => { const r = store.get('gv_wbrel') || (L0[0] && L0[0].n); if (r && !store.get('gv_wbrel')) { tl.setUrl(wbUrl(r)); } sharpest(tl, 'https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tilemap/' + r + '/'); }).catch(() => { }); return tl; } },
     none: { label: 'بدون خلفية', layer: () => null }
   };
+  // the sharpest imagery Esri has at this spot (often zoom 20–21 in cities) instead of stretching zoom-19 tiles
+  const ESRI_IMG = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer';
+  function sharpest(tl, tmBase) {
+    let t = null, busy = false;
+    const run = async () => { if (busy || !map.hasLayer(tl) || map.getZoom() < 17) return; busy = true; const c = map.getCenter();
+      try { for (const lv of [22, 21, 20, 19]) { const n = Math.pow(2, lv); const x = Math.floor((c.lng + 180) / 360 * n); const la = c.lat * Math.PI / 180; const y = Math.floor((1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2 * n);
+        let ok = false; try { const r = await fetch(tmBase + lv + '/' + y + '/' + x + '/1/1'); const j = await r.json(); ok = !!(j && j.data && j.data[0]); } catch (e) { break; }
+        if (ok) { if (tl.options.maxNativeZoom !== lv) { tl.options.maxNativeZoom = lv; tl.redraw(); GV.sharpZoom = lv; } break; } } } finally { busy = false; } };
+    map.on('moveend', () => { clearTimeout(t); t = setTimeout(run, 500); }); setTimeout(run, 900); return tl;
+  }
+  // World Imagery Wayback: every older release of the satellite map (an older one can be sharper, or show the valve before the asphalt)
+  let WB = null; const wbList = async () => { if (WB) return WB; const j = await (await fetch('https://s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json')).json(); WB = Object.keys(j).map(k => ({ n: +k, d: ((j[k].itemTitle || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0] })).filter(x => x.d).sort((a, b) => b.d.localeCompare(a.d)); return WB; };
+  const wbUrl = r => 'https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/' + (r || 'latest') + '/{z}/{y}/{x}';
+  GV.wbList = wbList;
   let curBase = null, baseKey = store.get('gv_base') || 'osm', tilesOk = null;
   async function baseHelp() {
     const st = GV.deskTiles ? await GV.deskTiles.state() : 'none';
@@ -1160,7 +1175,14 @@
   $('#btnLayers').addEventListener('click', () => { renderLayers(); openSheet('#layerSheet'); });
   $('#btnBase').addEventListener('click', () => openSheet('#baseSheet'));
   $('#btnTools').addEventListener('click', () => openSheet('#toolsSheet'));
-  document.querySelectorAll('.base-opt').forEach(b => b.addEventListener('click', () => { tilesOk = null; setBase(b.dataset.k); closeSheets(); }));
+  { const satB = document.querySelector('.base-opt[data-k="sat"]'); if (satB) { const b = document.createElement('button'); b.className = 'base-opt'; b.dataset.k = 'wb'; b.innerHTML = '<span class="base-prev" style="background:linear-gradient(135deg,#6b5a3a,#a89870 50%,#4d5d6a)"></span>قمر صناعي — تواريخ تانية (أقدم / أوضح)'; satB.after(b); b.classList.toggle('on', baseKey === 'wb');
+    const box = document.createElement('div'); box.id = 'wbBox'; box.style.cssText = 'margin:-2px 0 10px;padding:8px 10px;border-radius:12px;background:var(--bg);display:none';
+    const sel = document.createElement('select'); sel.style.width = '100%'; const hint = document.createElement('div'); hint.className = 'muted small'; hint.textContent = 'كل تاريخ صورة مختلفة — جرّب كذا تاريخ؛ ساعات صورة أقدم بتبقى أوضح، أو متصورة قبل الأسفلت فالمحبس والحفر باينين.';
+    sel.onchange = () => { store.set('gv_wbrel', sel.value); tilesOk = null; setBase('wb'); }; box.append(sel, hint); b.after(box);
+    const fill = () => wbList().then(L0 => { sel.innerHTML = ''; L0.forEach(x => { const o = document.createElement('option'); o.value = x.n; o.textContent = 'صورة ' + x.d; sel.appendChild(o); }); sel.value = store.get('gv_wbrel') || (L0[0] && L0[0].n); }).catch(() => { hint.textContent = 'مقدرتش أجيب قايمة التواريخ دلوقتي'; });
+    const show = () => { box.style.display = baseKey === 'wb' ? '' : 'none'; if (baseKey === 'wb' && !sel.options.length) fill(); };
+    new MutationObserver(show).observe(b, { attributes: true, attributeFilter: ['class'] }); show(); } }
+  document.querySelectorAll('.base-opt').forEach(b => b.addEventListener('click', () => { tilesOk = null; setBase(b.dataset.k); if (b.dataset.k !== 'wb') closeSheets(); }));
   $('#btnZoomAll').addEventListener('click', () => { let b = null; sources.forEach(s => s.layers.forEach(l => { if (l.leaf && l.visible) { const x = l.leaf.getBounds(); if (x.isValid()) b = b ? b.extend(x) : L.latLngBounds(x.getSouthWest(), x.getNorthEast()); } })); if (b) map.fitBounds(b, { padding: [30, 30], maxZoom: 18 }); });
   $('#btnZin').addEventListener('click', () => map.zoomIn()); $('#btnZout').addEventListener('click', () => map.zoomOut());
   let locMarker = null;
