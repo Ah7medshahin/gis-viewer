@@ -12,7 +12,7 @@
     return Array.from(m.entries()).map(([k, o]) => ({ k, n: o.n, len: o.len })).sort((a, b) => (isLine ? b.len - a.len : b.n - a.n));
   }
   const fmtN = n => n.toLocaleString('en');
-  const km = m => (+m || 0).toLocaleString('en', { maximumFractionDigits: 1 }) + ' م'; // lengths always in metres
+  const km = m => (+m || 0).toLocaleString('en', { maximumFractionDigits: 1 }) + ' م · ' + ((+m || 0) / 1000).toLocaleString('en', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + ' كم'; // metres and km together
   function bars(rows, valKey, fmt, color) {
     const box = el('div', 'bars'); const max = Math.max(...rows.map(r => r[valKey]), 1);
     rows.forEach(r => { const row = el('div', 'bar-row'); const lab = el('span', 'bar-l', r.label); const tr = el('div', 'bar-t'); const b = el('div', 'bar-b'); b.style.width = Math.max(1, r[valKey] / max * 100) + '%'; b.style.background = r.color || color || 'var(--accent)'; tr.appendChild(b); row.append(lab, tr, el('span', 'bar-v', fmt ? fmt(r[valKey]) : fmtN(r[valKey]))); box.appendChild(row); });
@@ -157,14 +157,14 @@
       sheets.push({ name: 'المطلوب منك', rows: [['الأولوية', 'المشكلة', 'الطبقة', 'عدد الأماكن', 'طريقة الحل', 'السبب المحتمل / ملاحظات', 'أول مكان (Lon)', 'أول مكان (Lat)']].concat(probs.filter(p => p.sev !== 'info').map(p => { const it = p.items.find(i => i.ll); const fx = FIXOP[p.type]; return [pri(p), p.title, p.layer || '—', p.n, fx ? (/اختياري/.test(fx) ? 'تلقائي بعد موافقتك: ' + fx : 'بيتحل تلقائي: ' + fx) : 'مراجعة يدوية', (p.hint || '') + (p.related.size ? (p.hint ? ' | ' : '') + 'بيسبب كمان: ' + Array.from(p.related.keys()).join('، ') : ''), it ? +it.ll[0].toFixed(7) : '', it ? +it.ll[1].toFixed(7) : '']; })) });
     }
     // quantities
-    const q = [['الطبقة', 'النوع', 'القطر', 'المادة', 'العدد', 'الطول (م)']];
+    const q = [['الطبقة', 'النوع', 'القطر', 'المادة', 'العدد', 'الطول (م)', 'الطول (كم)']];
     st.forEach(x => {
       const l = x.l;
       if (l.kind === 'line' || l.kind === 'mixed') {
         const df = diaField(l), mf = matField(l); const lnum = /^X-/.test(l.name) ? null : (l.name.match(/(\d{2,4})\s*$/) || [])[1];
         const m = new Map(); l.features.forEach(f => { if (f._sym || (f.properties && f.properties.Text != null)) return; const len = lenOf(l, f); if (!len) return; const dv = df ? f.properties[df] : lnum; const mv = mf ? f.properties[mf] : ''; const k = (dv == null || dv === '' ? '—' : dv) + '|' + (mv == null || mv === '' ? '—' : mv); const o = m.get(k) || { n: 0, len: 0 }; o.n++; o.len += len; m.set(k, o); });
-        Array.from(m.entries()).sort((a, b) => (parseFloat(a[0]) || 0) - (parseFloat(b[0]) || 0)).forEach(([k, o]) => { const [dv, mv] = k.split('|'); q.push([l.name, 'خطوط', isFinite(+dv) ? +dv : dv, mv, o.n, +o.len.toFixed(2)]); });
-        if (m.size > 1) q.push([l.name, 'الإجمالي', '', '', Array.from(m.values()).reduce((a, o) => a + o.n, 0), +Array.from(m.values()).reduce((a, o) => a + o.len, 0).toFixed(2)]);
+        Array.from(m.entries()).sort((a, b) => (parseFloat(a[0]) || 0) - (parseFloat(b[0]) || 0)).forEach(([k, o]) => { const [dv, mv] = k.split('|'); q.push([l.name, 'خطوط', isFinite(+dv) ? +dv : dv, mv, o.n, +o.len.toFixed(2), +(o.len / 1000).toFixed(3)]); });
+        if (m.size > 1) q.push([l.name, 'الإجمالي', '', '', Array.from(m.values()).reduce((a, o) => a + o.n, 0), +Array.from(m.values()).reduce((a, o) => a + o.len, 0).toFixed(2), +(Array.from(m.values()).reduce((a, o) => a + o.len, 0) / 1000).toFixed(3)]);
       } else if (l.kind === 'point') {
         const tf = typeField(l), df = diaField(l);
         const m = new Map(); l.features.forEach(f => { if (f._sym || (f.properties && f.properties.Text != null)) return; const tv = tf ? f.properties[tf] : l.name; const dv = df ? f.properties[df] : ''; const k = (tv == null || tv === '' ? '—' : tv) + '|' + (dv == null || dv === '' ? '—' : dv); m.set(k, (m.get(k) || 0) + 1); });
@@ -172,7 +172,7 @@
       } else if (l.kind === 'polygon') q.push([l.name, 'مضلعات', '', '', x.n, '']);
     });
     if (q.length > 1) sheets.push({ name: 'حصر الكميات', rows: q });
-    sheets.push({ name: 'الطبقات', rows: [['الطبقة', 'المصدر', 'النوع', 'العدد', 'الطول (م)', 'المساحة (م2)', 'نظام الإحداثيات']].concat(st.map(x => [x.l.name, x.s.name, x.l.kind, x.n, +x.len.toFixed(2), +x.area.toFixed(2), x.l.crsLabel || ''])) });
+    sheets.push({ name: 'الطبقات', rows: [['الطبقة', 'المصدر', 'النوع', 'العدد', 'الطول (م)', 'الطول (كم)', 'المساحة (م2)', 'المساحة (كم2)', 'نظام الإحداثيات']].concat(st.map(x => [x.l.name, x.s.name, x.l.kind, x.n, +x.len.toFixed(2), +(x.len / 1000).toFixed(3), +x.area.toFixed(2), +(x.area / 1e6).toFixed(4), x.l.crsLabel || ''])) });
     if (smart && smart.questions.length) sheets.push({ name: 'أسئلة مفتوحة', rows: [['السؤال', 'عدد الأماكن', 'أول مكان (Lon)', 'أول مكان (Lat)']].concat(smart.questions.map(qq => { const it = qq.items.find(i => i.ll); return [qq.text(qq.items.length), qq.items.length, it ? +it.ll[0].toFixed(7) : '', it ? +it.ll[1].toFixed(7) : '']; })) });
     if (GV.qcLast) sheets.push({ name: 'كل الأماكن', rows: [['الخطورة', 'الفئة', 'المشكلة', 'الطبقة', 'رقم العنصر', 'التفاصيل', 'Longitude', 'Latitude']].concat(GV.qcLast.issues.map(i => [sev[i.sev], ({ coord: 'الإحداثيات', z: 'المناسيب', geom: 'الهندسة', topo: 'الطوبولوجي', attr: 'البيانات الوصفية', un: 'Utility Network' })[i.cat], i.type, i.layer, i.fi != null ? i.fi + 1 : '', i.detail, i.ll ? +i.ll[0].toFixed(7) : '', i.ll ? +i.ll[1].toFixed(7) : ''])) });
     if (smart && smart.rules.length) sheets.push({ name: 'القواعد المطبقة', rows: [['القاعدة', 'المصدر', 'مفعّلة']].concat(smart.rules.map(r => [smart.ruleText(r), r.from || 'يدوي', r.off ? 'لأ' : 'أيوه'])) });
