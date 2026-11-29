@@ -1018,7 +1018,7 @@
   function ringA(r) { const R = 6371008.8, d = Math.PI / 180; let s = 0; for (let i = 0; i < r.length - 1; i++) s += (r[i + 1][0] - r[i][0]) * d * (2 + Math.sin(r[i][1] * d) + Math.sin(r[i + 1][1] * d)); return Math.abs(s * R * R / 2); }
   function polyArea(g) { const ps = g.type === 'Polygon' ? [g.coordinates] : g.coordinates; let s = 0; for (const p of ps) { s += ringA(p[0]); for (let i = 1; i < p.length; i++) s -= ringA(p[i]); } return s; }
   const fmtLen = m => (+m || 0).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' م';
-  const fmtArea = a => a >= 1e6 ? (a / 1e6).toFixed(3) + ' كم²' : a.toFixed(1) + ' م²';
+  const fmtArea = a => (+a || 0).toLocaleString('en', { maximumFractionDigits: 1 }) + ' م²'; // areas always in square metres
   function copy(t) { try { navigator.clipboard.writeText(t).then(() => toast('اتنسخ'), () => toast(t)); } catch (e) { toast(t); } }
 
   // attribute table
