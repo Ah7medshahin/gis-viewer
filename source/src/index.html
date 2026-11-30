@@ -17,6 +17,9 @@ window.GV_checkUpdate=gvChk;addEventListener("load",()=>setTimeout(gvChk,1200));
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>/*LEAFLET_CSS*/.lyr.lg-on{outline:2px solid var(--accent,#2ab3c0);outline-offset:-2px;background:color-mix(in srgb,var(--accent,#2ab3c0) 12%,transparent)}
+#stySym,#styLbl{margin:6px 0 10px}.sty-h{display:block;margin:12px 0 6px}.sty-r{display:grid;grid-template-columns:130px 1fr;gap:8px;align-items:center;margin:4px 0}.sty-r input[type=color]{width:44px;height:30px;padding:0;border:0;background:none}.leg-pick{width:22px!important;height:22px!important;padding:0;border:0;border-radius:6px;cursor:pointer;background:none}
+.lbl.lh-black{color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000}.lbl.lh-none{text-shadow:none}.lbl.lh-box{text-shadow:none;background:rgba(255,255,255,.92);border:1px solid var(--lc);border-radius:4px;padding:1px 4px}.lbl.lu-no{border-bottom:0}
+.lbl.lp-c{transform:translate(-50%,-50%)}.lbl.lp-t{transform:translate(-50%,-140%)}.lbl.lp-b{transform:translate(-50%,40%)}.lbl.lp-r{transform:translate(10px,-50%)}.lbl.lp-l{transform:translate(calc(-100% - 10px),-50%)}
 </style>
 <style>
 :root{--ink:#10292e;--muted:#5d7378;--line:#dbe5e6;--bg:#f4f8f8;--card:#fff;--accent:#0e7c86;--accent-d:#0b3d45;--warn:#c92a2a;--r:16px;
@@ -446,7 +449,7 @@ body.show-home .home-x{display:inline-block}
 
 <div class="sheet" id="styleSheet">
   <div class="grab"></div>
-  <div class="sh-head"><h2>تلوين الطبقة<span class="sub" id="styTitle"></span></h2><button class="icon-btn" data-close>✕</button></div>
+  <div class="sh-head"><h2>الرموز والألوان والليبل<span class="sub" id="styTitle"></span></h2><button class="icon-btn" data-close>✕</button></div>
   <div class="sh-body">
     <label class="fld">لوّن حسب الحقل<select id="styField"></select></label>
     <label class="fld" id="styModeRow">طريقة التقسيم<select id="styMode"><option value="auto">تلقائي</option><option value="num">فئات رقمية (من – إلى)</option><option value="cat">كل قيمة بلون</option></select></label>

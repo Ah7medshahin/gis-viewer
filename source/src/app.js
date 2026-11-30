@@ -609,18 +609,29 @@
   const zR = r0 => { const z = map ? map.getZoom() : 18; return z >= 18 ? r0 : z >= 17 ? Math.max(2.5, r0 * 0.75) : z >= 16 ? Math.max(2, r0 * 0.55) : Math.max(1.6, r0 * 0.4); };
   let zLast = null; const reR = () => { const z = map.getZoom(); const k = z >= 18 ? 3 : z >= 17 ? 2 : z >= 16 ? 1 : 0; if (k === zLast) return; zLast = k; sources.forEach(s => s.layers.forEach(l => { if (l.leaf && l.leaf.eachLayer) l.leaf.eachLayer(function walk(m) { if (m.eachLayer) return m.eachLayer(walk); if (m.options && m.options._r && m.setRadius) m.setRadius(zR(m.options._r)); }); })); };
   setTimeout(() => map && map.on('zoomend', reR), 0);
+  // point symbols other than a circle, drawn on the canvas like circles (fast with thousands of points)
+  const ShapeMarker = L.CircleMarker.extend({ _updatePath() { const r = this._renderer, sh = this.options.shape; if (!sh || sh === 'circle' || !(r instanceof L.Canvas)) return L.CircleMarker.prototype._updatePath.call(this);
+    if (!r._drawing || this._empty()) return; const p = this._point, z = this._radius, c = r._ctx; c.beginPath();
+    if (sh === 'square') c.rect(p.x - z, p.y - z, 2 * z, 2 * z);
+    else if (sh === 'diamond') { c.moveTo(p.x, p.y - z * 1.3); c.lineTo(p.x + z * 1.3, p.y); c.lineTo(p.x, p.y + z * 1.3); c.lineTo(p.x - z * 1.3, p.y); c.closePath(); }
+    else if (sh === 'triangle') { c.moveTo(p.x, p.y - z * 1.3); c.lineTo(p.x + z * 1.2, p.y + z * 0.9); c.lineTo(p.x - z * 1.2, p.y + z * 0.9); c.closePath(); }
+    else if (sh === 'cross') { const w = z * 0.38; c.moveTo(p.x - w, p.y - z); c.lineTo(p.x + w, p.y - z); c.lineTo(p.x + w, p.y - w); c.lineTo(p.x + z, p.y - w); c.lineTo(p.x + z, p.y + w); c.lineTo(p.x + w, p.y + w); c.lineTo(p.x + w, p.y + z); c.lineTo(p.x - w, p.y + z); c.lineTo(p.x - w, p.y + w); c.lineTo(p.x - z, p.y + w); c.lineTo(p.x - z, p.y - w); c.lineTo(p.x - w, p.y - w); c.closePath(); }
+    else if (sh === 'star') { for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? z * 0.55 : z * 1.35; const x = p.x + rr * Math.cos(a), y = p.y + rr * Math.sin(a); if (k) c.lineTo(x, y); else c.moveTo(x, y); } c.closePath(); }
+    else c.arc(p.x, p.y, z, 0, Math.PI * 2);
+    r._fillStroke(c, this); } });
+  const DASH = { solid: null, dash: '9 6', dot: '2 6', dashdot: '10 5 2 5', long: '18 8' };
   function buildLeaf(layer) {
-    const color = layer.color;
+    const color = layer.color; const sy = layer.sym || {};
     const fg = L.featureGroup();
-    const ptStyle = { renderer: layer._renderer || canvas, radius: 6, color: '#fff', weight: 1.5, fillColor: color, fillOpacity: 0.95 };
+    const ptStyle = { renderer: layer._renderer || canvas, radius: 6, color: sy.outline || '#fff', weight: sy.outlineW != null ? sy.outlineW : 1.5, fillColor: color, fillOpacity: sy.opacity != null ? sy.opacity : 0.95, opacity: sy.opacity != null ? Math.max(sy.opacity, 0.3) : 1, shape: sy.shape || 'circle' };
     layer.features.forEach((f, i) => {
       if (!f.geometry) return;
-      const fc = layer.theme ? layer.theme.fn(f) : f._color && layer.cad ? f._color : (f.properties && (f.properties.stroke || f.properties['marker-color'])) || color;
+      let fc = layer.theme ? layer.theme.fn(f) : f._color && layer.cad ? f._color : (f.properties && (f.properties.stroke || f.properties['marker-color'])) || color; if (layer.theme && layer.theme.over && layer.theme.over[fc]) fc = layer.theme.over[fc];
       let g; const hide = f.geometry.type === 'Point' && (layer.cad || (layer.src && layer.src.isCad)) && (f.properties.Text != null || (GV.cadDot && !GV.cadDot(layer, f)));
       try {
         g = L.geoJSON(f.wgs, {
-          pointToLayer: (_, ll) => hide ? L.circleMarker(ll, { renderer: layer._renderer || canvas, radius: 5, opacity: 0, fillOpacity: 0 }) : (r0 => L.circleMarker(ll, Object.assign({}, ptStyle, { fillColor: fc, _r: r0, radius: zR(r0) })))(layer.cad ? (f.properties.Text != null ? 3 : 4) : 6),
-          style: () => hide ? { opacity: 0, fillOpacity: 0 } : ({ renderer: layer._renderer || canvas, color: fc, weight: layer.kind === 'polygon' ? 2 : 3, opacity: 0.95, fillColor: (f.properties && f.properties.fill) || fc, fillOpacity: f.geometry.type.indexOf('Polygon') >= 0 ? 0.18 : 0 })
+          pointToLayer: (_, ll) => hide ? L.circleMarker(ll, { renderer: layer._renderer || canvas, radius: 5, opacity: 0, fillOpacity: 0 }) : (r0 => new ShapeMarker(ll, Object.assign({}, ptStyle, { fillColor: fc, _r: r0, radius: zR(r0) })))(layer.cad ? (f.properties.Text != null ? 3 : 4) : (sy.size || 6)),
+          style: () => hide ? { opacity: 0, fillOpacity: 0 } : ({ renderer: layer._renderer || canvas, color: f.geometry.type.indexOf('Polygon') >= 0 && sy.outline ? sy.outline : fc, weight: sy.width || (layer.kind === 'polygon' ? 2 : 3), opacity: sy.opacity != null ? sy.opacity : 0.95, dashArray: DASH[sy.dash] || null, fillColor: (f.properties && f.properties.fill) || fc, fillOpacity: f.geometry.type.indexOf('Polygon') >= 0 ? (sy.fill != null ? sy.fill : 0.18) : 0 })
         });
       } catch (e) { return; }
       if (!f._sym) g.on('click', ev => { if (layer.noSelect) return; L.DomEvent.stopPropagation(ev); if (GV.editClick && GV.editClick(layer, i, ev)) return; if (GV.pick) { GV.pick(snapTo(f, ev.latlng)); return; } if (meas) { addMeasPt(snapTo(f, ev.latlng)); return; } showFeature(layer, i, ev.latlng); });
@@ -856,7 +867,8 @@
       const rn = el('button', 'icon-btn small', '✎'); rn.title = 'غيّر الاسم'; rn.onclick = () => askText('اسم الجروب', g.name).then(v => { if (v && v.trim()) { g.name = v.trim(); saveLG(); renderLayers(); } });
       const dl = el('button', 'icon-btn small', '✕'); dl.title = 'فك الجروب (الطبقات بترجع مكانها)'; dl.onclick = () => { all.forEach(o => { if (o._grp === g.id) o._grp = ''; }); LG = LG.filter(x => x !== g); saveLG(); renderLayers(); };
       const only = el('button', 'icon-btn small', '★'); only.title = 'سيب الجروب ده بس وامسح باقي الطبقات من الشغل'; only.onclick = () => keepOnly(ls, 'الجروب «' + g.name + '»');
-      h.append(vis, zm, only, rn, dl); sec.appendChild(h);
+      const sty = el('button', 'icon-btn small', '🎨'); sty.title = 'ليبل وألوان ورموز لكل طبقات الجروب'; sty.onclick = () => { const arr = ls.filter(x => x.leaf); arr.gName = g.name; if (arr.length) openStyle(arr[0], true, arr); };
+      h.append(vis, zm, sty, only, rn, dl); sec.appendChild(h);
       if (g.open !== false) ls.forEach(l => { const r = mkRow(l); const out = el('button', 'icon-btn small', '⇱'); out.title = 'طلّعها من الجروب'; out.onclick = () => { l._grp = ''; g.keys = g.keys.filter(k => keysOf(l).indexOf(k) < 0 || all.some(o => o !== l && o._grp === g.id && keysOf(o).indexOf(k) >= 0)); LG = LG.filter(x => x.keys.length); saveLG(); renderLayers(); }; r.querySelector('.lyr-acts').appendChild(out); sec.appendChild(r); });
       box.appendChild(sec);
     });
@@ -1256,16 +1268,18 @@
     return { field, fn, classes, numeric: isNum };
   }
   function rebuild(l) { if (l.leaf) map.removeLayer(l.leaf); l.leaf = buildLeaf(l); if (l.visible) l.leaf.addTo(map); if (l.noSelect) applySel(l); }
-  let styleLayer = null;
-  function openStyle(l, fromList) {
-    styleLayer = l;
-    $('#styTitle').textContent = l.name;
+  let styleLayer = null, styleTargets = [];
+  function openStyle(l, fromList, group) {
+    styleLayer = l; styleTargets = group && group.length ? group : [l];
+    $('#styTitle').textContent = styleTargets.length > 1 ? '📁 ' + (group.gName || '') + ' — ' + styleTargets.length + ' طبقة' : l.name;
+    buildSymUI();
     const sel = $('#styField'); sel.textContent = '';
     const o0 = el('option', null, '— لون واحد —'); o0.value = ''; sel.appendChild(o0);
-    fieldsOf(l).forEach(k => { const o = el('option', null, k); o.value = k; sel.appendChild(o); });
+    const FU = [...new Set(styleTargets.flatMap(x => fieldsOf(x)))];
+    FU.forEach(k => { const o = el('option', null, k); o.value = k; sel.appendChild(o); });
     sel.value = l.theme ? l.theme.field : '';
     const ls = $('#styLabel'); ls.textContent = ''; const n0 = el('option', null, '— بدون ليبل —'); n0.value = ''; ls.appendChild(n0);
-    fieldsOf(l).forEach(k => { const o = el('option', null, k); o.value = k; ls.appendChild(o); });
+    FU.forEach(k => { const o = el('option', null, k); o.value = k; ls.appendChild(o); });
     ls.value = l.labelField || '';
     $('#styMode').value = l.theme ? (l.theme.mode || 'auto') : 'auto';
     renderLegend(); openSheet('#styleSheet', fromList ? { back: '#layerSheet' } : null);
@@ -1274,16 +1288,58 @@
     const l = styleLayer, box = $('#styLegend'); box.textContent = '';
     $('#styModeRow').style.display = l.theme && l.theme.numeric ? '' : 'none';
     if (!l.theme) { box.appendChild(el('p', 'muted small', 'اختار حقل علشان العناصر تتلون حسب قيمته (مثلاً المادة أو القطر).')); return; }
-    l.theme.classes.forEach(c => { const r = el('div', 'leg'); const s = el('span', 'leg-c'); s.style.background = c.color; r.append(s, el('span', 'leg-l', c.label), el('span', 'leg-n', c.count.toLocaleString('en'))); box.appendChild(r); });
+    l.theme.classes.forEach(c => { const r = el('div', 'leg'); const cur = (l.theme.over && l.theme.over[c.color]) || c.color; const s = el('input'); s.type = 'color'; s.className = 'leg-c leg-pick'; s.value = /^#[0-9a-f]{6}$/i.test(cur) ? cur : '#888888'; s.title = 'غيّر لون الفئة دي';
+      s.oninput = () => { styleTargets.forEach(t => { if (t.theme && t.theme.field === l.theme.field) { t.theme.over = t.theme.over || {}; t.theme.over[c.color] = s.value; rebuild(t); } }); renderLayers(); dirty(); };
+      r.append(s, el('span', 'leg-l', c.label), el('span', 'leg-n', c.count.toLocaleString('en'))); box.appendChild(r); });
   }
   function applyStyle() {
-    const l = styleLayer, field = $('#styField').value, mode = $('#styMode').value;
-    if (!field) l.theme = null; else { l.theme = makeTheme(l, field, mode); l.theme.mode = mode; }
-    rebuild(l); renderLegend(); renderLayers(); dirty();
+    const field = $('#styField').value, mode = $('#styMode').value;
+    styleTargets.forEach(l => { if (!field || !fieldsOf(l).includes(field)) { if (!field) l.theme = null; } else { l.theme = makeTheme(l, field, mode); l.theme.mode = mode; } rebuild(l); });
+    renderLegend(); renderLayers(); dirty();
+  }
+  /* symbol + label controls (one layer, or every layer of a group at once) */
+  function buildSymUI() {
+    let box = $('#stySym'); if (!box) { box = el('div'); box.id = 'stySym'; const body = $('#styleSheet .sh-body'); body.insertBefore(box, body.firstChild); }
+    let lb = $('#styLbl'); if (!lb) { lb = el('div'); lb.id = 'styLbl'; $('#styLabel').closest('label').after(lb); }
+    box.textContent = ''; lb.textContent = '';
+    const T = styleTargets, l = styleLayer, sy = l.sym || {}, kinds = new Set(T.map(x => x.kind));
+    const row = (lab, ctl) => { const r = el('label', 'sty-r'); r.append(el('span', null, lab), ctl); return r; };
+    const setSym = (k, v) => { T.forEach(t => { t.sym = Object.assign({}, t.sym || {}); if (v === '' || v == null) delete t.sym[k]; else t.sym[k] = v; rebuild(t); }); renderLayers(); dirty(); };
+    box.appendChild(el('b', 'sty-h', '🖌 شكل الرمز'));
+    const col = el('input'); col.type = 'color'; col.value = /^#[0-9a-f]{6}$/i.test(l.color) ? l.color : '#0e7c86';
+    col.oninput = () => { T.forEach(t => { t.color = col.value; rebuild(t); }); renderLayers(); dirty(); };
+    box.appendChild(row(T.length > 1 ? 'لون واحد لكل طبقات الجروب' : 'اللون', col));
+    if (kinds.has('point')) {
+      const shp = el('select'); [['circle', '● دايرة'], ['square', '■ مربع'], ['diamond', '◆ معيّن'], ['triangle', '▲ مثلث'], ['cross', '✚ علامة زائد'], ['star', '★ نجمة']].forEach(([v, t]) => { const o = el('option', null, t); o.value = v; shp.appendChild(o); }); shp.value = sy.shape || 'circle'; shp.onchange = () => setSym('shape', shp.value);
+      const sz = el('input'); sz.type = 'range'; sz.min = 2; sz.max = 20; sz.value = sy.size || 6; sz.onchange = () => setSym('size', +sz.value);
+      const oc = el('input'); oc.type = 'color'; oc.value = sy.outline || '#ffffff'; oc.onchange = () => setSym('outline', oc.value);
+      box.append(row('شكل النقطة', shp), row('حجم النقطة', sz), row('لون الإطار', oc));
+    }
+    if (kinds.has('line') || kinds.has('polygon') || kinds.has('mixed')) {
+      const w = el('input'); w.type = 'range'; w.min = 1; w.max = 12; w.step = 0.5; w.value = sy.width || 3; w.onchange = () => setSym('width', +w.value);
+      const ds = el('select'); [['solid', '━━ متصل'], ['dash', '─ ─ متقطع'], ['dot', '··· نقط'], ['dashdot', '─·─ شرطة ونقطة'], ['long', '── ── متقطع طويل']].forEach(([v, t]) => { const o = el('option', null, t); o.value = v; ds.appendChild(o); }); ds.value = sy.dash || 'solid'; ds.onchange = () => setSym('dash', ds.value === 'solid' ? '' : ds.value);
+      box.append(row('سُمك الخط', w), row('نوع الخط', ds));
+    }
+    if (kinds.has('polygon')) { const fo = el('input'); fo.type = 'range'; fo.min = 0; fo.max = 1; fo.step = 0.05; fo.value = sy.fill != null ? sy.fill : 0.18; fo.onchange = () => setSym('fill', +fo.value); const oc = el('input'); oc.type = 'color'; oc.value = sy.outline || l.color || '#333333'; oc.onchange = () => setSym('outline', oc.value); box.append(row('شفافية الملء', fo), row('لون الحدود', oc)); }
+    const op = el('input'); op.type = 'range'; op.min = 0.1; op.max = 1; op.step = 0.05; op.value = sy.opacity != null ? sy.opacity : 0.95; op.onchange = () => setSym('opacity', +op.value);
+    box.append(row('الشفافية', op));
+    const rs = el('button', 'chip', '↺ رجّع الشكل الافتراضي'); rs.onclick = () => { T.forEach(t => { t.sym = null; if (t.theme) t.theme.over = null; rebuild(t); }); buildSymUI(); renderLegend(); renderLayers(); dirty(); }; box.appendChild(rs);
+    // label style
+    const ls0 = l.lstyle || {}; const setL = (k, v) => { T.forEach(t => { t.lstyle = Object.assign({}, t.lstyle || {}); if (v === '' || v == null || v === false) delete t.lstyle[k]; else t.lstyle[k] = v; }); refreshLabels(); dirty(); };
+    const FU = [...new Set(T.flatMap(x => fieldsOf(x)))];
+    const f2 = el('select'); const n0 = el('option', null, '— بدون سطر تاني —'); n0.value = ''; f2.appendChild(n0); FU.forEach(k => { const o = el('option', null, k); o.value = k; f2.appendChild(o); }); f2.value = ls0.field2 || ''; f2.onchange = () => setL('field2', f2.value);
+    const lc = el('input'); lc.type = 'color'; lc.value = ls0.color || '#10292e'; lc.oninput = () => setL('color', lc.value);
+    const lsz = el('input'); lsz.type = 'range'; lsz.min = 8; lsz.max = 28; lsz.value = ls0.size || 12; lsz.onchange = () => setL('size', +lsz.value);
+    const fnt = el('select'); [['', 'الافتراضي'], ['Tahoma', 'Tahoma'], ['Arial', 'Arial'], ['Times New Roman', 'Times'], ['Courier New', 'Courier (أرقام)'], ['Segoe UI', 'Segoe UI']].forEach(([v, t]) => { const o = el('option', null, t); o.value = v; fnt.appendChild(o); }); fnt.value = ls0.font || ''; fnt.onchange = () => setL('font', fnt.value);
+    const bd = el('input'); bd.type = 'checkbox'; bd.checked = ls0.bold !== 'no'; bd.onchange = () => setL('bold', bd.checked ? '' : 'no');
+    const hl = el('select'); [['white', 'هالة بيضا'], ['black', 'هالة سودا'], ['box', 'خلفية مربع'], ['none', 'بدون']].forEach(([v, t]) => { const o = el('option', null, t); o.value = v; hl.appendChild(o); }); hl.value = ls0.halo || 'white'; hl.onchange = () => setL('halo', hl.value === 'white' ? '' : hl.value);
+    const ps = el('select'); [['', 'تلقائي'], ['c', 'في النص'], ['t', 'فوق'], ['b', 'تحت'], ['r', 'يمين'], ['l', 'شمال']].forEach(([v, t]) => { const o = el('option', null, t); o.value = v; ps.appendChild(o); }); ps.value = ls0.pos || ''; ps.onchange = () => setL('pos', ps.value);
+    const ul = el('input'); ul.type = 'checkbox'; ul.checked = ls0.under !== 'no'; ul.onchange = () => setL('under', ul.checked ? '' : 'no');
+    lb.append(el('b', 'sty-h', '🔤 شكل الليبل'), row('سطر تاني', f2), row('لون الكتابة', lc), row('حجم الخط', lsz), row('نوع الخط', fnt), row('عريض', bd), row('الهالة / الخلفية', hl), row('المكان', ps), row('خط ملوّن تحت الليبل', ul));
   }
   $('#styField').addEventListener('change', () => { $('#styMode').value = 'auto'; applyStyle(); });
   $('#styMode').addEventListener('change', applyStyle);
-  $('#styLabel').addEventListener('change', () => { styleLayer.labelField = $('#styLabel').value || null; refreshLabels(); renderLayers(); dirty(); });
+  $('#styLabel').addEventListener('change', () => { const v = $('#styLabel').value || null; styleTargets.forEach(t => { t.labelField = v && fieldsOf(t).includes(v) ? v : (v ? t.labelField : null); }); refreshLabels(); renderLayers(); dirty(); });
 
   /* ---------------- labels ---------------- */
   const labelGroup = L.layerGroup().addTo(map);
@@ -1342,8 +1398,10 @@
         if (count >= MAX_LABELS) { skipped = true; break; }
         const sp = map.latLngToContainerPoint(f._lbl); const ck = Math.round(sp.x / 70) + ':' + Math.round(sp.y / 22);
         if (occ.has(ck)) { skipped = true; continue; } occ.add(ck);
-        const d = document.createElement('div'); d.className = 'lbl' + (l.kind === 'point' ? ' pt' : ''); d.textContent = typeof v === 'number' && !Number.isInteger(v) ? String(+v.toFixed(2)) : String(v).slice(0, 40);
-        d.style.setProperty('--lc', l.labelColor || l.color);
+        const ls = l.lstyle || {}; const fmtV = x => typeof x === 'number' && !Number.isInteger(x) ? String(+x.toFixed(2)) : String(x).slice(0, 40);
+        const d = document.createElement('div'); d.className = 'lbl' + (l.kind === 'point' && !ls.pos ? ' pt' : '') + (ls.pos ? ' lp-' + ls.pos : '') + (ls.halo ? ' lh-' + ls.halo : '') + (ls.under === 'no' ? ' lu-no' : '');
+        const v2 = ls.field2 && f.properties ? f.properties[ls.field2] : null; d.textContent = fmtV(v) + (v2 != null && v2 !== '' ? '\n' + fmtV(v2) : ''); if (v2 != null && v2 !== '') d.style.whiteSpace = 'pre';
+        d.style.setProperty('--lc', l.labelColor || l.color); if (ls.color) d.style.color = ls.color; if (ls.size) d.style.fontSize = ls.size + 'px'; if (ls.font) d.style.fontFamily = ls.font; if (ls.bold === 'no') d.style.fontWeight = '400';
         L.marker(f._lbl, { icon: L.divIcon({ className: 'lbl-wrap', html: d, iconSize: null }), interactive: false, keyboard: false }).addTo(labelGroup);
         count++;
       }

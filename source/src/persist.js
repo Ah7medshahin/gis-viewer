@@ -85,7 +85,7 @@
       if (s.id === 'field' || s.id === 'qc') return;
       s.layers.forEach(l => {
         if (!l.saveKey) l.saveKey = 'L_' + rid();
-        layers.push({ key: l.saveKey, src: s.name, srcType: s.type || '', srcKey: s.saveKey || (s.saveKey = 'S_' + rid()), sharedId: s.sharedId || null, name: l.name, crs: l.crsDef == null ? null : String(l.crsDef), color: l.color, cad: !!l.cad, visible: l.visible !== false, theme: l.theme && !l.isField && s.id !== 'qc' ? { field: l.theme.field, mode: l.theme.mode || 'auto' } : null, labelField: l.labelField || null, count: l.features.length, types: l.schemaTypes || null, sfields: l.schemaFields || null, kind: l.kind, wsOut: s.wsOut || null, orgOut: s.orgOut || null, isCopy: s.isCopy ? s.origName || '' : null, netOnly: s.netOnly == null ? null : s.netOnly, anno: s.anno === false ? false : true });
+        layers.push({ key: l.saveKey, src: s.name, srcType: s.type || '', srcKey: s.saveKey || (s.saveKey = 'S_' + rid()), sharedId: s.sharedId || null, name: l.name, crs: l.crsDef == null ? null : String(l.crsDef), color: l.color, cad: !!l.cad, visible: l.visible !== false, theme: l.theme && !l.isField && s.id !== 'qc' ? { field: l.theme.field, mode: l.theme.mode || 'auto', over: l.theme.over || null } : null, labelField: l.labelField || null, sym: l.sym || null, lstyle: l.lstyle || null, count: l.features.length, types: l.schemaTypes || null, sfields: l.schemaFields || null, kind: l.kind, wsOut: s.wsOut || null, orgOut: s.orgOut || null, isCopy: s.isCopy ? s.origName || '' : null, netOnly: s.netOnly == null ? null : s.netOnly, anno: s.anno === false ? false : true });
       });
     });
     const c = GV.map.getCenter();
@@ -175,9 +175,9 @@
         added.forEach((s, i) => {
           const g = gl[i]; s.saveKey = g.srcKey; if (g.sharedId) s.sharedId = g.sharedId; if (s.isCad) iget('blk:' + g.srcKey).then(b => { if (b) s.cadInfo = Object.assign(s.cadInfo || {}, { blocks: b }); });
           s.layers.forEach((l, j) => {
-            const m = g.meta[j]; l.saveKey = m.key; l.visible = m.visible; l.labelField = m.labelField; l.color = m.color || l.color; if (m.types) l.schemaTypes = m.types; if (m.sfields) l.schemaFields = m.sfields; if (!l.features.length && m.kind) l.kind = m.kind; if (m.wsOut) s.wsOut = m.wsOut; if (m.orgOut) s.orgOut = m.orgOut; if (m.isCopy != null) { s.isCopy = true; s.origName = m.isCopy; } if (m.netOnly != null) s.netOnly = m.netOnly; if (m.anno === false) s.anno = false;
-            if (m.theme && l.leaf) { try { l.theme = GV.makeTheme(l, m.theme.field, m.theme.mode); l.theme.mode = m.theme.mode; } catch (e) { } }
-            if (l.leaf && (m.theme || m.color)) { l.leaf = GV.buildLeaf(l); }
+            const m = g.meta[j]; l.saveKey = m.key; l.visible = m.visible; l.labelField = m.labelField; if (m.sym) l.sym = m.sym; if (m.lstyle) l.lstyle = m.lstyle; l.color = m.color || l.color; if (m.types) l.schemaTypes = m.types; if (m.sfields) l.schemaFields = m.sfields; if (!l.features.length && m.kind) l.kind = m.kind; if (m.wsOut) s.wsOut = m.wsOut; if (m.orgOut) s.orgOut = m.orgOut; if (m.isCopy != null) { s.isCopy = true; s.origName = m.isCopy; } if (m.netOnly != null) s.netOnly = m.netOnly; if (m.anno === false) s.anno = false;
+            if (m.theme && l.leaf) { try { l.theme = GV.makeTheme(l, m.theme.field, m.theme.mode); l.theme.mode = m.theme.mode; if (m.theme.over) l.theme.over = m.theme.over; } catch (e) { } }
+            if (l.leaf && (m.theme || m.color || m.sym)) { l.leaf = GV.buildLeaf(l); }
           });
         });
       }
