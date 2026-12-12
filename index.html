@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v42";
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v43";
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").then(r=>{window.GV_SWR=r}).catch(()=>{});
 const gvApply=v=>{const go=()=>location.replace(location.pathname+"?u="+v);Promise.all([window.caches?caches.keys().then(k=>Promise.all(k.map(x=>caches.delete(x)))):0,window.GV_SWR?GV_SWR.update().catch(()=>{}):0]).then(go,go)};
 const gvBar=v=>{if(document.getElementById("gvUpd")||!document.body)return;const b=document.createElement("div");b.id="gvUpd";b.textContent="🔄 فيه تحديث جديد للبرنامج — دوس هنا عشان يتحدّث";b.style.cssText="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:#1565c0;color:#fff;padding:12px 18px;border-radius:24px;font:600 15px system-ui;box-shadow:0 4px 16px #0006;cursor:pointer;direction:rtl;max-width:92vw;text-align:center";b.onclick=()=>{b.textContent="⏳ بيتحدّث...";gvApply(v)};document.body.appendChild(b)};
@@ -2153,6 +2153,11 @@ return ret;
         blk = { name: tagName('SYM_' + l.name, new Set()).slice(0, 31) + (li ? '_' + li : ''), tags, tpl: !!o.styleFor, layer: l };
         blocks.push(blk);
       }
+      // polygons carry their attributes too: an invisible data block (ATTRIBs) inside each polygon, like points
+      let dblk = null;
+      if (o.cad && o.attrs && !isPt && l.fields && l.fields.length && l.features.some(f => f.geometry && fam(explode(f.geometry)[0] || { type: '' }) === 'Polygon')) {
+        const used = new Set(); dblk = { name: tagName('DATA_' + l.name, new Set()).slice(0, 31) + (li ? '_' + li : ''), tags: l.fields.map(k => [k, tagName(k, used)]), data: true }; blocks.push(dblk);
+      }
       l.features.forEach(f => {
         if (f.sym) return;
         const ln = nameFor(l, f); const col = colorFor(l, f);
@@ -2185,11 +2190,16 @@ return ret;
           if (t === 'LineString') lines(g).forEach(r => poly(ln, r, false, ecol));
           if (t === 'Polygon') polys(g).forEach(pp => pp.forEach(r => { r = closeRing(r); poly(ln, r.slice(0, -1), true, ecol); }));
         });
+        if (dblk && f.geometry && fam(explode(f.geometry)[0] || { type: '' }) === 'Polygon') { const ip = innerPoint(f.geometry); if (ip) E(() => {
+          w(0, 'INSERT'); w(8, ln); w(66, 1); w(2, dblk.name); w(10, ip[0]); w(20, ip[1]); w(30, 0); w(41, 1); w(42, 1); w(43, 1);
+          dblk.tags.forEach(([k, tg]) => { const v = f.properties[k]; w(0, 'ATTRIB'); w(8, ln); w(10, ip[0]); w(20, ip[1]); w(30, 0); w(40, o.textH * 0.5); w(1, dxfText(v == null ? '' : v)); w(2, tg); w(70, 1); });
+          w(0, 'SEQEND'); w(8, ln); }); }
         const S0 = styOf(l);
         if (S0 && f.geometry && (o.annoLines || o.pointLabel)) {
           const gs = explode(f.geometry); const g0 = gs[0]; const kind = g0 ? fam(g0) : null; const tl = dxfLayer(S0.annoLayer);
           const ll = dxfLayer(S0.annoLayer.replace('-IDEN', '-LEAD')); const reg = () => { if (!layerDefs.has(tl)) { layerDefs.set(tl, 7); layerMeta.set(tl, { lt: 'CONTINUOUS', lw: 0 }); } if (!layerDefs.has(ll)) { layerDefs.set(ll, S0.aci === 1 || S0.aci === 6 ? 4 : 1); layerMeta.set(ll, { lt: 'CONTINUOUS', lw: 13 }); } };
           if (kind === 'Point') { const p = pts(g0)[0]; PTS.push(p); const lab = o.pointLabel && !f.nolab ? o.pointLabel(S0, f.properties || {}, p, o.geographic, f.labTitle, f.labExtra) : null; if (f.nolab) NOLAB.n++; if (lab && lab.lines.length) { reg(); PLAB.push({ p, lines: lab.lines, box: lab.box, layer: tl, lead: ll }); } }
+          else if (kind === 'Polygon' && o.pointLabel) { const p = innerPoint(f.geometry); const lab = p && !f.nolab ? o.pointLabel(S0, f.properties || {}, p, o.geographic, f.labTitle, f.labExtra) : null; if (lab && lab.lines.length) { reg(); PLAB.push({ p, lines: lab.lines, box: lab.box, layer: tl, lead: ll }); } }
           else if (kind === 'LineString' && S0.anno && o.annoLines) {
             let len = null; if (!o.geographic) { len = 0; gs.forEach(g => lines(g).forEach(c => { for (let i = 1; i < c.length; i++) len += Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]); })); }
             const txt = o.annoLines(S0.anno, f.properties || {}, len); if (txt.length) { reg(); LLAB.push({ path: lines(g0)[0], txt, layer: tl, len: len || 0 }); }
@@ -2197,7 +2207,7 @@ return ret;
         }
         const annoK = o.styleFor ? [] : ANNO.filter(k => f.properties[k] != null && f.properties[k] !== '' && !(blk && (o.attrs ? true : false) && (blk.tags || []).some(t => t[0] === k) && fam(explode(f.geometry)[0] || { type: '' }) === 'Point'));
         if (annoK.length && f.geometry) {
-          const lp = labelPoint(f.geometry);
+          const lp = innerPoint(f.geometry);
           if (lp) {
             let rot = 0; const gs = explode(f.geometry); const isLn = gs.length && fam(gs[0]) === 'LineString';
             if (isLn && o.alignText) { const l0 = lines(gs[0])[0]; const i0 = Math.max(1, Math.floor(l0.length / 2)); const a = l0[i0 - 1], b = l0[Math.min(i0, l0.length - 1)]; rot = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI; if (rot > 90) rot -= 180; if (rot < -90) rot += 180; }
@@ -2209,7 +2219,7 @@ return ret;
         }
         const lf = o.labelField;
         if (lf && f.geometry && f.properties[lf] != null && f.properties[lf] !== '') {
-          const lp = labelPoint(f.geometry); if (!lp) return;
+          const lp = innerPoint(f.geometry); if (!lp) return;
           let rot = 0;
           if (o.alignText) { const gs = explode(f.geometry); if (gs.length && fam(gs[0]) === 'LineString') { const l0 = lines(gs[0])[0]; const i = Math.max(1, Math.floor(l0.length / 2)); const a = l0[i - 1], b = l0[Math.min(i, l0.length - 1)]; rot = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI; if (rot > 90) rot -= 180; if (rot < -90) rot += 180; } }
           const tl = o.textSuffix ? dxfLayer(ln + o.textSuffix) : ln;
@@ -2388,10 +2398,12 @@ return ret;
     w(0, 'SECTION'); w(2, 'BLOCKS');
     blocks.forEach(b => {
       w(0, 'BLOCK'); w(8, '0'); w(2, b.name); w(70, b.tags.length ? 2 : 0); w(10, 0); w(20, 0); w(30, 0); w(3, b.name);
+      if (b.data) { w(0, 'POINT'); w(8, '0'); w(62, 0); w(10, 0); w(20, 0); w(30, 0); }
+      else {
       w(0, 'CIRCLE'); w(8, '0'); w(62, 0); w(10, 0); w(20, 0); w(30, 0); w(40, 0.5);
       w(0, 'LINE'); w(8, '0'); w(62, 0); w(10, -0.35); w(20, -0.35); w(30, 0); w(11, 0.35); w(21, 0.35); w(31, 0);
-      w(0, 'LINE'); w(8, '0'); w(62, 0); w(10, -0.35); w(20, 0.35); w(30, 0); w(11, 0.35); w(21, -0.35); w(31, 0);
-      b.tags.forEach(([k, tg], i) => { const ai = b.tpl ? -1 : ANNO.indexOf(k); w(0, 'ATTDEF'); w(8, '0'); w(10, ai >= 0 ? 0.9 : 0.8); w(20, ai >= 0 ? ((ANNO.length - 1) / 2 - ai) * aLH / Math.max(o.symSize, 1e-6) - aH / 2 / Math.max(o.symSize, 1e-6) : -0.6 * i); w(30, 0); w(40, ai >= 0 ? aH / Math.max(o.symSize, 1e-6) : 0.5); w(1, ''); w(3, dxfText(k)); w(2, tg); w(70, ai >= 0 ? 0 : 1); });
+      w(0, 'LINE'); w(8, '0'); w(62, 0); w(10, -0.35); w(20, 0.35); w(30, 0); w(11, 0.35); w(21, -0.35); w(31, 0); }
+      b.tags.forEach(([k, tg], i) => { const ai = b.tpl || b.data ? -1 : ANNO.indexOf(k); w(0, 'ATTDEF'); w(8, '0'); w(10, ai >= 0 ? 0.9 : 0.8); w(20, ai >= 0 ? ((ANNO.length - 1) / 2 - ai) * aLH / Math.max(o.symSize, 1e-6) - aH / 2 / Math.max(o.symSize, 1e-6) : -0.6 * i); w(30, 0); w(40, ai >= 0 ? aH / Math.max(o.symSize, 1e-6) : 0.5); w(1, ''); w(3, dxfText(k)); w(2, tg); w(70, ai >= 0 ? 0 : 1); });
       w(0, 'ENDBLK'); w(8, '0');
     });
     usedB.forEach(nm => {
@@ -2403,6 +2415,17 @@ return ret;
     w(0, 'ENDSEC');
     w(0, 'SECTION'); w(2, 'ENTITIES'); ents.forEach(fn => fn()); w(0, 'ENDSEC'); w(0, 'EOF');
     return L.join('\r\n') + '\r\n';
+  }
+  function innerPoint(g) {
+    const gs = explode(g); const P = gs.filter(x => fam(x) === 'Polygon').flatMap(x => polys(x)); if (!P.length) return labelPoint(g);
+    const area = r => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] + r[i][0]) * (r[j][1] - r[i][1]); return Math.abs(a / 2); };
+    const pg = P.sort((a, b) => area(b[0]) - area(a[0]))[0]; const r = pg[0];
+    const inR = (p, rr) => { let c = false; for (let i = 0, j = rr.length - 1; i < rr.length; j = i++) if (((rr[i][1] > p[1]) !== (rr[j][1] > p[1])) && p[0] < (rr[j][0] - rr[i][0]) * (p[1] - rr[i][1]) / (rr[j][1] - rr[i][1]) + rr[i][0]) c = !c; return c; };
+    const inside = p => inR(p, r) && !pg.slice(1).some(h => inR(p, h));
+    let x = 0, y = 0, n = 0; r.forEach(p => { x += p[0]; y += p[1]; n++; }); const c = [x / n, y / n]; if (inside(c)) return c;
+    let y0 = Infinity, y1 = -Infinity; r.forEach(p => { y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }); let best = null, bw = -1;
+    for (let k = 1; k < 20; k++) { const yy = y0 + (y1 - y0) * k / 20; const xs = []; pg.forEach(rr => { for (let i = 0, j = rr.length - 1; i < rr.length; j = i++) { const a = rr[j], b = rr[i]; if ((a[1] > yy) !== (b[1] > yy)) xs.push(a[0] + (yy - a[1]) * (b[0] - a[0]) / (b[1] - a[1])); } }); xs.sort((a, b) => a - b); for (let i = 0; i + 1 < xs.length; i += 2) if (xs[i + 1] - xs[i] > bw) { bw = xs[i + 1] - xs[i]; best = [(xs[i] + xs[i + 1]) / 2, yy]; } }
+    return best || c;
   }
   function labelPoint(g) { const gs = explode(g); if (!gs.length) return null; const t = fam(gs[0]); if (t === 'Point') return pts(gs[0])[0]; if (t === 'LineString') { const l = lines(gs[0])[0]; if (l.length === 2) return [(l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2]; return l[Math.floor(l.length / 2)]; } const r = polys(gs[0])[0][0]; let x = 0, y = 0; r.forEach(p => { x += p[0]; y += p[1]; }); return [x / r.length, y / r.length]; }
 
