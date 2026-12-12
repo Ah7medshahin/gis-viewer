@@ -335,6 +335,10 @@
           const ll = dxfLayer(S0.annoLayer.replace('-IDEN', '-LEAD')); const reg = () => { if (!layerDefs.has(tl)) { layerDefs.set(tl, 7); layerMeta.set(tl, { lt: 'CONTINUOUS', lw: 0 }); } if (!layerDefs.has(ll)) { layerDefs.set(ll, S0.aci === 1 || S0.aci === 6 ? 4 : 1); layerMeta.set(ll, { lt: 'CONTINUOUS', lw: 13 }); } };
           if (kind === 'Point') { const p = pts(g0)[0]; PTS.push(p); const lab = o.pointLabel && !f.nolab ? o.pointLabel(S0, f.properties || {}, p, o.geographic, f.labTitle, f.labExtra) : null; if (f.nolab) NOLAB.n++; if (lab && lab.lines.length) { reg(); PLAB.push({ p, lines: lab.lines, box: lab.box, layer: tl, lead: ll }); } }
           else if (kind === 'Polygon' && o.pointLabel) { const p = innerPoint(f.geometry); const lab = p && !f.nolab ? o.pointLabel(S0, f.properties || {}, p, o.geographic, f.labTitle, f.labExtra) : null; if (lab && lab.lines.length) { reg(); PLAB.push({ p, lines: lab.lines, box: lab.box, layer: tl, lead: ll }); } }
+          else if (kind === 'LineString' && f.labExtra && f.labExtra.length && !f.nolab) { // your own fields, in your order, along the line
+            let len = null; if (!o.geographic) { len = 0; gs.forEach(g => lines(g).forEach(c => { for (let i = 1; i < c.length; i++) len += Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]); })); }
+            const txt = [f.labExtra.map(e => e[1]).join('  ')]; reg(); LLAB.push({ path: lines(g0)[0], txt, layer: tl, len: len || 0 }); }
+          else if (kind === 'LineString' && f.nolab) { }
           else if (kind === 'LineString' && S0.anno && o.annoLines) {
             let len = null; if (!o.geographic) { len = 0; gs.forEach(g => lines(g).forEach(c => { for (let i = 1; i < c.length; i++) len += Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]); })); }
             const txt = o.annoLines(S0.anno, f.properties || {}, len); if (txt.length) { reg(); LLAB.push({ path: lines(g0)[0], txt, layer: tl, len: len || 0 }); }

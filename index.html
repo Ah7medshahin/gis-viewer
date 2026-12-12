@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v43";
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v44";
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").then(r=>{window.GV_SWR=r}).catch(()=>{});
 const gvApply=v=>{const go=()=>location.replace(location.pathname+"?u="+v);Promise.all([window.caches?caches.keys().then(k=>Promise.all(k.map(x=>caches.delete(x)))):0,window.GV_SWR?GV_SWR.update().catch(()=>{}):0]).then(go,go)};
 const gvBar=v=>{if(document.getElementById("gvUpd")||!document.body)return;const b=document.createElement("div");b.id="gvUpd";b.textContent="🔄 فيه تحديث جديد للبرنامج — دوس هنا عشان يتحدّث";b.style.cssText="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:#1565c0;color:#fff;padding:12px 18px;border-radius:24px;font:600 15px system-ui;box-shadow:0 4px 16px #0006;cursor:pointer;direction:rtl;max-width:92vw;text-align:center";b.onclick=()=>{b.textContent="⏳ بيتحدّث...";gvApply(v)};document.body.appendChild(b)};
@@ -2200,6 +2200,10 @@ return ret;
           const ll = dxfLayer(S0.annoLayer.replace('-IDEN', '-LEAD')); const reg = () => { if (!layerDefs.has(tl)) { layerDefs.set(tl, 7); layerMeta.set(tl, { lt: 'CONTINUOUS', lw: 0 }); } if (!layerDefs.has(ll)) { layerDefs.set(ll, S0.aci === 1 || S0.aci === 6 ? 4 : 1); layerMeta.set(ll, { lt: 'CONTINUOUS', lw: 13 }); } };
           if (kind === 'Point') { const p = pts(g0)[0]; PTS.push(p); const lab = o.pointLabel && !f.nolab ? o.pointLabel(S0, f.properties || {}, p, o.geographic, f.labTitle, f.labExtra) : null; if (f.nolab) NOLAB.n++; if (lab && lab.lines.length) { reg(); PLAB.push({ p, lines: lab.lines, box: lab.box, layer: tl, lead: ll }); } }
           else if (kind === 'Polygon' && o.pointLabel) { const p = innerPoint(f.geometry); const lab = p && !f.nolab ? o.pointLabel(S0, f.properties || {}, p, o.geographic, f.labTitle, f.labExtra) : null; if (lab && lab.lines.length) { reg(); PLAB.push({ p, lines: lab.lines, box: lab.box, layer: tl, lead: ll }); } }
+          else if (kind === 'LineString' && f.labExtra && f.labExtra.length && !f.nolab) { // your own fields, in your order, along the line
+            let len = null; if (!o.geographic) { len = 0; gs.forEach(g => lines(g).forEach(c => { for (let i = 1; i < c.length; i++) len += Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]); })); }
+            const txt = [f.labExtra.map(e => e[1]).join('  ')]; reg(); LLAB.push({ path: lines(g0)[0], txt, layer: tl, len: len || 0 }); }
+          else if (kind === 'LineString' && f.nolab) { }
           else if (kind === 'LineString' && S0.anno && o.annoLines) {
             let len = null; if (!o.geographic) { len = 0; gs.forEach(g => lines(g).forEach(c => { for (let i = 1; i < c.length; i++) len += Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]); })); }
             const txt = o.annoLines(S0.anno, f.properties || {}, len); if (txt.length) { reg(); LLAB.push({ path: lines(g0)[0], txt, layer: tl, len: len || 0 }); }
@@ -4319,8 +4323,8 @@ return ret;
   function fillLabTypes(LS) {
     const box = $('#cadLabTypes'); if (!box) return; const off = new Set(jget('gv_labskip2', [])); const FLD = jget('gv_labfield', {});
     box.textContent = ''; let any = 0;
-    LS.forEach(l => { const pts = l.features.filter(f => f.geometry && /Point/.test(f.geometry.type)); if (!pts.length) return; any++;
-      const CF = classFields(l, pts); const det = el('details', 'fgrp'); const sm = el('summary', null); const info = el('span', 'small muted'); sm.append(el('b', null, l.name), info); det.appendChild(sm);
+    LS.forEach(l => { const pts = l.features.filter(f => f.geometry && /Point|LineString|Polygon/.test(f.geometry.type)); if (!pts.length) return; any++; const kindIc = /Line/.test(pts[0].geometry.type) ? '━ ' : /Polygon/.test(pts[0].geometry.type) ? '▭ ' : '● ';
+      const CF = classFields(l, pts); const det = el('details', 'fgrp'); const sm = el('summary', null); const info = el('span', 'small muted'); sm.append(el('b', null, kindIc + l.name), info); det.appendChild(sm);
       const row = el('div', 'small'); row.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0';
       const sel = el('select'); sel.style.cssText = 'max-width:220px'; const o0 = el('option', null, 'تلقائي (FEATURETYPE / TYPE)'); o0.value = ''; sel.appendChild(o0);
       CF.forEach(c => { const o = el('option', null, c.k + ' (' + c.n + ')'); o.value = c.k; sel.appendChild(o); });
@@ -4353,7 +4357,7 @@ return ret;
       sel.onchange = () => { const F = jget('gv_labfield', {}); F[l.name] = sel.value; GV.store.set('gv_labfield', JSON.stringify(F)); build(); };
       ba.onclick = e => { e.preventDefault(); g.querySelectorAll('input').forEach(c => c.checked = true); upd(); }; bn.onclick = e => { e.preventDefault(); g.querySelectorAll('input').forEach(c => c.checked = false); upd(); };
       sel._layer = l; sel.dataset.lf = '1'; build(); box.appendChild(det); });
-    if (!any) box.appendChild(el('span', 'small muted', 'مفيش طبقات نقط مختارة.'));
+    if (!any) box.appendChild(el('span', 'small muted', 'مفيش طبقات مختارة.'));
   }
   // returns { fieldOf: Map(layer → field), skip: Set('layer::VALUE') }
   function labSkip() { const sk = new Set(); const fieldOf = new Map(); document.querySelectorAll('#cadLabTypes select[data-lf]').forEach(s2 => fieldOf.set(s2._layer, s2.value));
@@ -4420,7 +4424,7 @@ return ret;
         if (crs === 'orig') g = f.geometry || null;
         else if (f.wgs && f.wgs.geometry) g = GV.mapCoords(f.wgs.geometry, fwd);
         const props = {}; lfields.forEach(k => { if (f.properties && k in f.properties) props[k] = f.properties[k]; });
-        const o = { properties: props, geometry: g }; if (fields.labSkip && fields.labSkip.size && f.geometry && /Point/.test(f.geometry.type) && fields.labSkip.has(l.name + '::' + labVal(f, fields.labSkip.fieldOf.get(l) || ''))) o.nolab = true; if (fields.labSkip && fields.labSkip.fieldOf && fields.labSkip.fieldOf.get(l)) { const tv = labVal(f, fields.labSkip.fieldOf.get(l)); if (tv !== LBL_NONE) o.labTitle = tv; } if (fields.labSkip && fields.labSkip.extraOf && fields.labSkip.extraOf.has(l) && f.geometry && /Point/.test(f.geometry.type) && !o.nolab) { const ex = []; fields.labSkip.extraOf.get(l).forEach(k => { const v = (f.properties || {})[k]; if (v == null || String(v).trim() === '' || /^null$/i.test(String(v))) { const c = g && g.coordinates || []; fields.labSkip.notes.push({ layer: l.name, field: k, type: o.labTitle || GV.cadVal(f.properties || {}, TYPE_SPEC, null) || '', x: c[0], y: c[1], oid: (f.properties || {}).OBJECTID != null ? f.properties.OBJECTID : (f.properties || {}).objectid }); } else ex.push([k, String(v).trim()]); }); o.labExtra = ex; } if (f._color) o.color = f._color; if (l.theme) o.color = l.theme.fn(f); feats.push(o);
+        const o = { properties: props, geometry: g }; if (fields.labSkip && fields.labSkip.size && f.geometry && fields.labSkip.has(l.name + '::' + labVal(f, fields.labSkip.fieldOf.get(l) || ''))) o.nolab = true; if (fields.labSkip && fields.labSkip.fieldOf && fields.labSkip.fieldOf.get(l)) { const tv = labVal(f, fields.labSkip.fieldOf.get(l)); if (tv !== LBL_NONE) o.labTitle = tv; } if (fields.labSkip && fields.labSkip.extraOf && fields.labSkip.extraOf.has(l) && f.geometry && !o.nolab) { const ex = []; fields.labSkip.extraOf.get(l).forEach(k => { const v = (f.properties || {})[k]; if (v == null || String(v).trim() === '' || /^null$/i.test(String(v))) { let c = g && g.coordinates || []; while (Array.isArray(c[0])) c = c[0]; fields.labSkip.notes.push({ layer: l.name, field: k, type: o.labTitle || GV.cadVal(f.properties || {}, TYPE_SPEC, null) || '', x: c[0], y: c[1], oid: (f.properties || {}).OBJECTID != null ? f.properties.OBJECTID : (f.properties || {}).objectid }); } else ex.push([k, String(v).trim()]); }); o.labExtra = ex; } if (f._color) o.color = f._color; if (l.theme) o.color = l.theme.fn(f); feats.push(o);
       }
       if (!feats.length && !l.schemaFields) continue;
       out.push({ name: l.name, color: l.color, fields: (l.schemaFields || []).filter(k => lfields.indexOf(k) >= 0).concat(lfields.filter(k => (!l.schemaFields || l.schemaFields.indexOf(k) < 0) && l.features.slice(0, 500).some(f => f.properties && k in f.properties))), features: feats, kind: l.kind, types: l.schemaTypes });

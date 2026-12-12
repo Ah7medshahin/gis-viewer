@@ -116,8 +116,8 @@
   function fillLabTypes(LS) {
     const box = $('#cadLabTypes'); if (!box) return; const off = new Set(jget('gv_labskip2', [])); const FLD = jget('gv_labfield', {});
     box.textContent = ''; let any = 0;
-    LS.forEach(l => { const pts = l.features.filter(f => f.geometry && /Point/.test(f.geometry.type)); if (!pts.length) return; any++;
-      const CF = classFields(l, pts); const det = el('details', 'fgrp'); const sm = el('summary', null); const info = el('span', 'small muted'); sm.append(el('b', null, l.name), info); det.appendChild(sm);
+    LS.forEach(l => { const pts = l.features.filter(f => f.geometry && /Point|LineString|Polygon/.test(f.geometry.type)); if (!pts.length) return; any++; const kindIc = /Line/.test(pts[0].geometry.type) ? '━ ' : /Polygon/.test(pts[0].geometry.type) ? '▭ ' : '● ';
+      const CF = classFields(l, pts); const det = el('details', 'fgrp'); const sm = el('summary', null); const info = el('span', 'small muted'); sm.append(el('b', null, kindIc + l.name), info); det.appendChild(sm);
       const row = el('div', 'small'); row.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0';
       const sel = el('select'); sel.style.cssText = 'max-width:220px'; const o0 = el('option', null, 'تلقائي (FEATURETYPE / TYPE)'); o0.value = ''; sel.appendChild(o0);
       CF.forEach(c => { const o = el('option', null, c.k + ' (' + c.n + ')'); o.value = c.k; sel.appendChild(o); });
@@ -150,7 +150,7 @@
       sel.onchange = () => { const F = jget('gv_labfield', {}); F[l.name] = sel.value; GV.store.set('gv_labfield', JSON.stringify(F)); build(); };
       ba.onclick = e => { e.preventDefault(); g.querySelectorAll('input').forEach(c => c.checked = true); upd(); }; bn.onclick = e => { e.preventDefault(); g.querySelectorAll('input').forEach(c => c.checked = false); upd(); };
       sel._layer = l; sel.dataset.lf = '1'; build(); box.appendChild(det); });
-    if (!any) box.appendChild(el('span', 'small muted', 'مفيش طبقات نقط مختارة.'));
+    if (!any) box.appendChild(el('span', 'small muted', 'مفيش طبقات مختارة.'));
   }
   // returns { fieldOf: Map(layer → field), skip: Set('layer::VALUE') }
   function labSkip() { const sk = new Set(); const fieldOf = new Map(); document.querySelectorAll('#cadLabTypes select[data-lf]').forEach(s2 => fieldOf.set(s2._layer, s2.value));
@@ -217,7 +217,7 @@
         if (crs === 'orig') g = f.geometry || null;
         else if (f.wgs && f.wgs.geometry) g = GV.mapCoords(f.wgs.geometry, fwd);
         const props = {}; lfields.forEach(k => { if (f.properties && k in f.properties) props[k] = f.properties[k]; });
-        const o = { properties: props, geometry: g }; if (fields.labSkip && fields.labSkip.size && f.geometry && /Point/.test(f.geometry.type) && fields.labSkip.has(l.name + '::' + labVal(f, fields.labSkip.fieldOf.get(l) || ''))) o.nolab = true; if (fields.labSkip && fields.labSkip.fieldOf && fields.labSkip.fieldOf.get(l)) { const tv = labVal(f, fields.labSkip.fieldOf.get(l)); if (tv !== LBL_NONE) o.labTitle = tv; } if (fields.labSkip && fields.labSkip.extraOf && fields.labSkip.extraOf.has(l) && f.geometry && /Point/.test(f.geometry.type) && !o.nolab) { const ex = []; fields.labSkip.extraOf.get(l).forEach(k => { const v = (f.properties || {})[k]; if (v == null || String(v).trim() === '' || /^null$/i.test(String(v))) { const c = g && g.coordinates || []; fields.labSkip.notes.push({ layer: l.name, field: k, type: o.labTitle || GV.cadVal(f.properties || {}, TYPE_SPEC, null) || '', x: c[0], y: c[1], oid: (f.properties || {}).OBJECTID != null ? f.properties.OBJECTID : (f.properties || {}).objectid }); } else ex.push([k, String(v).trim()]); }); o.labExtra = ex; } if (f._color) o.color = f._color; if (l.theme) o.color = l.theme.fn(f); feats.push(o);
+        const o = { properties: props, geometry: g }; if (fields.labSkip && fields.labSkip.size && f.geometry && fields.labSkip.has(l.name + '::' + labVal(f, fields.labSkip.fieldOf.get(l) || ''))) o.nolab = true; if (fields.labSkip && fields.labSkip.fieldOf && fields.labSkip.fieldOf.get(l)) { const tv = labVal(f, fields.labSkip.fieldOf.get(l)); if (tv !== LBL_NONE) o.labTitle = tv; } if (fields.labSkip && fields.labSkip.extraOf && fields.labSkip.extraOf.has(l) && f.geometry && !o.nolab) { const ex = []; fields.labSkip.extraOf.get(l).forEach(k => { const v = (f.properties || {})[k]; if (v == null || String(v).trim() === '' || /^null$/i.test(String(v))) { let c = g && g.coordinates || []; while (Array.isArray(c[0])) c = c[0]; fields.labSkip.notes.push({ layer: l.name, field: k, type: o.labTitle || GV.cadVal(f.properties || {}, TYPE_SPEC, null) || '', x: c[0], y: c[1], oid: (f.properties || {}).OBJECTID != null ? f.properties.OBJECTID : (f.properties || {}).objectid }); } else ex.push([k, String(v).trim()]); }); o.labExtra = ex; } if (f._color) o.color = f._color; if (l.theme) o.color = l.theme.fn(f); feats.push(o);
       }
       if (!feats.length && !l.schemaFields) continue;
       out.push({ name: l.name, color: l.color, fields: (l.schemaFields || []).filter(k => lfields.indexOf(k) >= 0).concat(lfields.filter(k => (!l.schemaFields || l.schemaFields.indexOf(k) < 0) && l.features.slice(0, 500).some(f => f.properties && k in f.properties))), features: feats, kind: l.kind, types: l.schemaTypes });
