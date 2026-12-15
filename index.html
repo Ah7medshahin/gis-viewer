@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v45";
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v46";
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").then(r=>{window.GV_SWR=r}).catch(()=>{});
 const gvApply=v=>{const go=()=>location.replace(location.pathname+"?u="+v);Promise.all([window.caches?caches.keys().then(k=>Promise.all(k.map(x=>caches.delete(x)))):0,window.GV_SWR?GV_SWR.update().catch(()=>{}):0]).then(go,go)};
 const gvBar=v=>{if(document.getElementById("gvUpd")||!document.body)return;const b=document.createElement("div");b.id="gvUpd";b.textContent="🔄 فيه تحديث جديد للبرنامج — دوس هنا عشان يتحدّث";b.style.cssText="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:#1565c0;color:#fff;padding:12px 18px;border-radius:24px;font:600 15px system-ui;box-shadow:0 4px 16px #0006;cursor:pointer;direction:rtl;max-width:92vw;text-align:center";b.onclick=()=>{b.textContent="⏳ بيتحدّث...";gvApply(v)};document.body.appendChild(b)};
@@ -5587,8 +5587,24 @@ return ret;
       const nm = el('span', 'qc-nm'); nm.append(el('b', null, l.name), el('small', 'muted', ' ' + s.name + ' · ' + l.features.length.toLocaleString('en')));
       const sel = el('select'); ['auto', 'line', 'point', 'poly', 'skip'].forEach(k => { const o = el('option', null, ROLE_AR[k] + (k === 'auto' ? ' (' + ROLE_AR[autoRole(l)] + ')' : '')); o.value = k; sel.appendChild(o); });
       sel.value = roles.get(l) || 'auto'; sel.onchange = () => roles.set(l, sel.value);
-      row.append(cb, nm, sel); box.appendChild(row);
+      const gr = GV.groupsList ? GV.groupsList().find(g => g.layers.indexOf(l) >= 0) : null; if (gr) { nm.appendChild(el('small', 'muted', ' · 📁 ' + gr.name)); row.dataset.g = gr.id; }
+      cb.onchange = cnt; row.append(cb, nm, sel); box.appendChild(row);
     });
+    // pick a whole group, or some layers inside it
+    let bar = $('#qcPick'); if (!bar) { bar = el('div', 'qc-filt'); bar.id = 'qcPick'; box.parentNode.insertBefore(bar, box); }
+    bar.textContent = ''; const info = el('div', 'small'); info.id = 'qcPickN';
+    const rows = () => [...box.querySelectorAll('.qc-row')];
+    function cnt() { const n = rows().filter(r => r.style.display !== 'none' && r.querySelector('input').checked).length; info.textContent = '✅ هيتفحص ' + n + ' طبقة'; }
+    const chip = (t, fn, on) => { const b = el('button', 'chip' + (on ? ' on' : ''), t); b.type = 'button'; b.onclick = () => { bar.querySelectorAll('.chip').forEach(c => c.classList.remove('on')); b.classList.add('on'); fn(); cnt(); }; bar.appendChild(b); return b; };
+    chip('كل الطبقات', () => rows().forEach(r => { r.style.display = ''; }), true);
+    (GV.groupsList ? GV.groupsList() : []).forEach(g => { if (!rows().some(r => r.dataset.g === g.id)) return;
+      chip('📁 ' + g.name, () => rows().forEach(r => { const inG = r.dataset.g === g.id; r.style.display = inG ? '' : 'none'; r.querySelector('input').checked = inG; })); });
+    const allB = el('button', 'chip', '☑ علّم الظاهر'), noneB = el('button', 'chip', '☐ شيل الكل'); allB.type = noneB.type = 'button';
+    allB.onclick = () => { rows().forEach(r => { if (r.style.display !== 'none') r.querySelector('input').checked = true; }); cnt(); };
+    noneB.onclick = () => { rows().forEach(r => { r.querySelector('input').checked = false; }); cnt(); };
+    bar.append(el('span', 'small muted', '  |  '), allB, noneB, info);
+    bar.insertBefore(el('span', 'small', 'تفحص إيه؟ '), bar.firstChild);
+    cnt();
     renderRules();
     GV.openSheet('#qcSheet');
   }
@@ -5607,7 +5623,7 @@ return ret;
   const isProj = l => { const d = String(l.crsDef || ''); return /^(326|327|204)\d\d$/.test(d) || /^PROJ/i.test(d); };
 
   async function run() {
-    const sel = Array.from(document.querySelectorAll('#qcLayers .qc-row')).filter(r => r.querySelector('input').checked).map(r => { const l = GV.liveLayer(r.querySelector('input')._layer); const v = r.querySelector('select').value; return { l, role: v === 'auto' ? autoRole(l) : v }; }).filter(x => x.role !== 'skip');
+    const sel = Array.from(document.querySelectorAll('#qcLayers .qc-row')).filter(r => r.style.display !== 'none' && r.querySelector('input').checked).map(r => { const l = GV.liveLayer(r.querySelector('input')._layer); const v = r.querySelector('select').value; return { l, role: v === 'auto' ? autoRole(l) : v }; }).filter(x => x.role !== 'skip');
     if (!sel.length) return GV.toast('اختار طبقة واحدة على الأقل');
     const snap = +$('#qcSnap').value || 0.01, near = +$('#qcNear').value || 1, zmin = +$('#qcZmin').value, zmax = +$('#qcZmax').value;
     const on = k => $('#qc_' + k).checked;

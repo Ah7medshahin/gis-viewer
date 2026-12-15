@@ -21,8 +21,24 @@
       const nm = el('span', 'qc-nm'); nm.append(el('b', null, l.name), el('small', 'muted', ' ' + s.name + ' · ' + l.features.length.toLocaleString('en')));
       const sel = el('select'); ['auto', 'line', 'point', 'poly', 'skip'].forEach(k => { const o = el('option', null, ROLE_AR[k] + (k === 'auto' ? ' (' + ROLE_AR[autoRole(l)] + ')' : '')); o.value = k; sel.appendChild(o); });
       sel.value = roles.get(l) || 'auto'; sel.onchange = () => roles.set(l, sel.value);
-      row.append(cb, nm, sel); box.appendChild(row);
+      const gr = GV.groupsList ? GV.groupsList().find(g => g.layers.indexOf(l) >= 0) : null; if (gr) { nm.appendChild(el('small', 'muted', ' · 📁 ' + gr.name)); row.dataset.g = gr.id; }
+      cb.onchange = cnt; row.append(cb, nm, sel); box.appendChild(row);
     });
+    // pick a whole group, or some layers inside it
+    let bar = $('#qcPick'); if (!bar) { bar = el('div', 'qc-filt'); bar.id = 'qcPick'; box.parentNode.insertBefore(bar, box); }
+    bar.textContent = ''; const info = el('div', 'small'); info.id = 'qcPickN';
+    const rows = () => [...box.querySelectorAll('.qc-row')];
+    function cnt() { const n = rows().filter(r => r.style.display !== 'none' && r.querySelector('input').checked).length; info.textContent = '✅ هيتفحص ' + n + ' طبقة'; }
+    const chip = (t, fn, on) => { const b = el('button', 'chip' + (on ? ' on' : ''), t); b.type = 'button'; b.onclick = () => { bar.querySelectorAll('.chip').forEach(c => c.classList.remove('on')); b.classList.add('on'); fn(); cnt(); }; bar.appendChild(b); return b; };
+    chip('كل الطبقات', () => rows().forEach(r => { r.style.display = ''; }), true);
+    (GV.groupsList ? GV.groupsList() : []).forEach(g => { if (!rows().some(r => r.dataset.g === g.id)) return;
+      chip('📁 ' + g.name, () => rows().forEach(r => { const inG = r.dataset.g === g.id; r.style.display = inG ? '' : 'none'; r.querySelector('input').checked = inG; })); });
+    const allB = el('button', 'chip', '☑ علّم الظاهر'), noneB = el('button', 'chip', '☐ شيل الكل'); allB.type = noneB.type = 'button';
+    allB.onclick = () => { rows().forEach(r => { if (r.style.display !== 'none') r.querySelector('input').checked = true; }); cnt(); };
+    noneB.onclick = () => { rows().forEach(r => { r.querySelector('input').checked = false; }); cnt(); };
+    bar.append(el('span', 'small muted', '  |  '), allB, noneB, info);
+    bar.insertBefore(el('span', 'small', 'تفحص إيه؟ '), bar.firstChild);
+    cnt();
     renderRules();
     GV.openSheet('#qcSheet');
   }
@@ -41,7 +57,7 @@
   const isProj = l => { const d = String(l.crsDef || ''); return /^(326|327|204)\d\d$/.test(d) || /^PROJ/i.test(d); };
 
   async function run() {
-    const sel = Array.from(document.querySelectorAll('#qcLayers .qc-row')).filter(r => r.querySelector('input').checked).map(r => { const l = GV.liveLayer(r.querySelector('input')._layer); const v = r.querySelector('select').value; return { l, role: v === 'auto' ? autoRole(l) : v }; }).filter(x => x.role !== 'skip');
+    const sel = Array.from(document.querySelectorAll('#qcLayers .qc-row')).filter(r => r.style.display !== 'none' && r.querySelector('input').checked).map(r => { const l = GV.liveLayer(r.querySelector('input')._layer); const v = r.querySelector('select').value; return { l, role: v === 'auto' ? autoRole(l) : v }; }).filter(x => x.role !== 'skip');
     if (!sel.length) return GV.toast('اختار طبقة واحدة على الأقل');
     const snap = +$('#qcSnap').value || 0.01, near = +$('#qcNear').value || 1, zmin = +$('#qcZmin').value, zmax = +$('#qcZmax').value;
     const on = k => $('#qc_' + k).checked;
