@@ -273,11 +273,17 @@
     if (!ss.length) b1.appendChild(acts(btn('📂 افتح GDB / SHP / GPKG', () => { GV.pendingMode = 'gis'; GV.pickData(); }, true)));
     else ss.forEach(s => b1.appendChild(el('div', 'small', '• ' + s.name + ' — ' + s.layers.filter(l => l.features.length).length + ' طبقة · ' + s.layers.reduce((a, l) => a + l.features.length, 0).toLocaleString('en') + ' عنصر' + (s.isCopy ? ' (نسخة شغل)' : ''))));
     box.appendChild(el('p', 'small', '🔒 الأصل مش بيتعدّل — أي حل بيتعمل على "نسخة شغل".'));
+    // which data to check: everything open, a group, chosen layers, or a file from outside
+    const P = GV._qcPick || (GV._qcPick = { mode: 'all', group: null, layers: null });
+    if (ss.length && GV.dataPicker) { b1.appendChild(el('div', 'small', 'تفحص إيه؟')); b1.appendChild(GV.dataPicker(P, () => openGis(true))); }
+    if (!ss.length && GV.dataPicker && P.mode === 'layers' && (P.layers || []).length) { /* layers picked from a file opened outside */ }
     box.appendChild(step(1, 'الداتا', ss.length ? 'done' : 'cur', null, b1));
     if (!ss.length) { if (noOpen !== true) GV.openSheet('#gflowSheet'); return; }
-    const layers = ss.flatMap(s => s.layers.filter(l => l.features.length && l.kind !== 'table'));
+    const all0 = ss.flatMap(s => s.layers.filter(l => l.features.length && l.kind !== 'table'));
+    const layers = P.mode === 'all' || !GV.pickedLayers ? all0 : GV.pickedLayers(P).filter(l => l.kind !== 'table' && l.features.length);
+    b1.appendChild(el('div', 'small', (layers.length ? '✅ هيتفحص ' + layers.length + ' طبقة: ' + layers.slice(0, 6).map(l => l.name).join('، ') + (layers.length > 6 ? '…' : '') : '⚠️ مفيش طبقات مختارة للفحص')));
     const gb = el('div', 'auto-bar'); const gnet = el('select', 'chip'); (GV.NETS || []).forEach(n => { const o = el('option', null, n.name); o.value = n.id; gnet.appendChild(o); }); gnet.value = GV.store.get('gv_orgnet') || 'water'; gnet.onchange = () => GV.store.set('gv_orgnet', gnet.value);
-    const gg = el('button', 'open-btn', '⚡ افحص كله أوتوماتيك'); gg.onclick = async () => { await tick('بفحص الطوبولوجي وقواعد الشبكة…'); try { GV.openQC(layers); $('#qcNet').value = gnet.value;  await GV.runQC(); GV.closeSheets(); } finally { $('#busy').classList.remove('show'); } G.focus = null; openGis(); };
+    const gg = el('button', 'open-btn', '⚡ افحص كله أوتوماتيك'); gg.onclick = async () => { if (!layers.length) return GV.toast('اختار الداتا اللي هتتفحص الأول'); await tick('بفحص الطوبولوجي وقواعد الشبكة…'); try { GV.openQC(layers); $('#qcNet').value = gnet.value;  await GV.runQC(); GV.closeSheets(); } finally { $('#busy').classList.remove('show'); } G.focus = null; openGis(); };
     gb.append(gg, gnet, el('small', 'muted', 'نوع الشبكة'));
     box.insertBefore(gb, box.children[1] || null);
     const q = GV.qcLast; const sm = q ? GV.qcSmart() : null;
