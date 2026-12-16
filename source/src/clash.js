@@ -224,5 +224,5 @@
   { const t = [...document.querySelectorAll('#toolsSheet .tool b')].find(b => b.textContent === 'إضافة سيرفيس'); if (t) { const bt = el('button', 'tool'); bt.innerHTML = '<span>🏗</span><b>المشروع وفحص التعارضات</b><small>كل الشبكات واللوحات · تقاطعات · مسافات · بلدورة · لاندسكيب</small>'; bt.onclick = render; t.parentNode.parentNode.insertBefore(bt, t.parentNode); } }
   const css = document.createElement('style'); css.textContent = '.clash-row{display:grid;grid-template-columns:auto 1fr 130px 120px;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}.clash-row select{min-width:0}.clash-list{max-height:420px;overflow:auto}.clash-it{padding:8px 10px;border-radius:10px;margin:4px 0;background:var(--bg);cursor:pointer;display:flex;flex-direction:column;gap:2px;border-inline-start:4px solid #999}.clash-it.err{border-color:#e53935}.clash-it.warn{border-color:#fb8c00}.clash-it.info{border-color:#43a047}#clashSheet.min .sh-body{display:none}';
   document.head.appendChild(css);
-  GV.discOf = discOf; GV.DISC = DISC;
+  GV.discOf = discOf; GV.DISC = DISC; GV.clashType = typeOf;
 })();
