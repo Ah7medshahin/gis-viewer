@@ -85,13 +85,13 @@
       if (s.id === 'field' || s.id === 'qc') return;
       s.layers.forEach(l => {
         if (!l.saveKey) l.saveKey = 'L_' + rid();
-        layers.push({ key: l.saveKey, src: s.name, srcType: s.type || '', srcKey: s.saveKey || (s.saveKey = 'S_' + rid()), sharedId: s.sharedId || null, name: l.name, crs: l.crsDef == null ? null : String(l.crsDef), color: l.color, cad: !!l.cad, visible: l.visible !== false, theme: l.theme && !l.isField && s.id !== 'qc' ? { field: l.theme.field, mode: l.theme.mode || 'auto', over: l.theme.over || null } : null, labelField: l.labelField || null, sym: l.sym || null, lstyle: l.lstyle || null, count: l.features.length, types: l.schemaTypes || null, sfields: l.schemaFields || null, kind: l.kind, wsOut: s.wsOut || null, orgOut: s.orgOut || null, isCopy: s.isCopy ? s.origName || '' : null, netOnly: s.netOnly == null ? null : s.netOnly, anno: s.anno === false ? false : true });
+        layers.push({ key: l.saveKey, src: s.name, srcType: s.type || '', srcKey: s.saveKey || (s.saveKey = 'S_' + rid()), sharedId: s.sharedId || null, name: l.name, crs: l.crsDef == null ? null : String(l.crsDef), color: l.color, cad: !!l.cad, visible: l.visible !== false, theme: l.theme && !l.isField && s.id !== 'qc' ? { field: l.theme.field, mode: l.theme.mode || 'auto', over: l.theme.over || null } : null, labelField: l.labelField || null, sym: l.sym || null, lstyle: l.lstyle || null, proj: l.proj || null, disc: l.disc || null, stage: l.stage || null, count: l.features.length, types: l.schemaTypes || null, sfields: l.schemaFields || null, kind: l.kind, wsOut: s.wsOut || null, orgOut: s.orgOut || null, isCopy: s.isCopy ? s.origName || '' : null, netOnly: s.netOnly == null ? null : s.netOnly, anno: s.anno === false ? false : true });
       });
     });
     const c = GV.map.getCenter();
     const lg = GV.lgState ? GV.lgState() : null;
     if (lg) layers.forEach(m => { const l = GV.sources.flatMap(s => s.layers).find(x => x.saveKey === m.key); m.grp = l ? lg.grpId(l) : ''; });
-    return { v: VER, savedAt: new Date().toISOString(), view: { lat: c.lat, lng: c.lng, z: GV.map.getZoom() }, base: GV.getBase(), layers, groups: lg ? lg.groups.map(g => ({ id: g.id, name: g.name, keys: g.keys })) : undefined, services: GV.svcState ? GV.svcState() : undefined };
+    return { v: VER, savedAt: new Date().toISOString(), view: { lat: c.lat, lng: c.lng, z: GV.map.getZoom() }, base: GV.getBase(), layers, groups: lg ? lg.groups.map(g => ({ id: g.id, name: g.name, keys: g.keys })) : undefined, services: GV.svcState ? GV.svcState() : undefined, projects: GV.projState ? GV.projState() : undefined };
   }
   function layerData(l) {
     return JSON.stringify(l.features.map(f => { const o = { p: f.properties || {}, g: f.geometry || null }; if (f._color) o.c = f._color; if (f._sym) o.s = 1; if (f._ins) o.i = f._ins; return o; }));
@@ -124,7 +124,7 @@
       const localOK = await iset('ws', snap);
       for (const k of have) if ((k.startsWith('data:') && !snap.layers.some(m => 'data:' + m.key === k)) || (k.startsWith('blk:') && !snap.layers.some(m => 'blk:' + m.srcKey === k))) await idel(k);
       if (!localOK) ok = false;
-      const sig = x => JSON.stringify([((x && x.layers) || []).map(m => Object.assign({}, m, { count: 0 })), (x && x.groups) || null, (x && x.services) || null]);
+      const sig = x => JSON.stringify([((x && x.layers) || []).map(m => Object.assign({}, m, { count: 0 })), (x && x.groups) || null, (x && x.services) || null, (x && x.projects) || null]);
       const changed = !prevLocal || sig(prevLocal) !== sig(snap);
       if (changed) unsynced.set(true);
       c = await getCloud();
@@ -175,7 +175,7 @@
         added.forEach((s, i) => {
           const g = gl[i]; s.saveKey = g.srcKey; if (g.sharedId) s.sharedId = g.sharedId; if (s.isCad) iget('blk:' + g.srcKey).then(b => { if (b) s.cadInfo = Object.assign(s.cadInfo || {}, { blocks: b }); });
           s.layers.forEach((l, j) => {
-            const m = g.meta[j]; l.saveKey = m.key; l.visible = m.visible; l.labelField = m.labelField; if (m.sym) l.sym = m.sym; if (m.lstyle) l.lstyle = m.lstyle; l.color = m.color || l.color; if (m.types) l.schemaTypes = m.types; if (m.sfields) l.schemaFields = m.sfields; if (!l.features.length && m.kind) l.kind = m.kind; if (m.wsOut) s.wsOut = m.wsOut; if (m.orgOut) s.orgOut = m.orgOut; if (m.isCopy != null) { s.isCopy = true; s.origName = m.isCopy; } if (m.netOnly != null) s.netOnly = m.netOnly; if (m.anno === false) s.anno = false;
+            const m = g.meta[j]; l.saveKey = m.key; l.visible = m.visible; l.labelField = m.labelField; if (m.sym) l.sym = m.sym; if (m.lstyle) l.lstyle = m.lstyle; if (m.proj) l.proj = m.proj; if (m.disc) l.disc = m.disc; if (m.stage) l.stage = m.stage; l.color = m.color || l.color; if (m.types) l.schemaTypes = m.types; if (m.sfields) l.schemaFields = m.sfields; if (!l.features.length && m.kind) l.kind = m.kind; if (m.wsOut) s.wsOut = m.wsOut; if (m.orgOut) s.orgOut = m.orgOut; if (m.isCopy != null) { s.isCopy = true; s.origName = m.isCopy; } if (m.netOnly != null) s.netOnly = m.netOnly; if (m.anno === false) s.anno = false;
             if (m.theme && l.leaf) { try { l.theme = GV.makeTheme(l, m.theme.field, m.theme.mode); l.theme.mode = m.theme.mode; if (m.theme.over) l.theme.over = m.theme.over; } catch (e) { } }
             if (l.leaf && (m.theme || m.color || m.sym)) { l.leaf = GV.buildLeaf(l); }
           });
@@ -184,6 +184,7 @@
     });
     GV.sources.filter(s => s.isCopy && s.origName).forEach(c => { const o = GV.sources.find(x => x.name === c.origName && !x.isCopy); if (o) { o.copyRef = c; o.isOrig = true; } }); GV.renderLayers();
     if (snap.services && GV.svcApply) GV.svcApply(snap.services);
+    if (snap.projects && GV.projApply) GV.projApply(snap.projects);
     if (snap.groups && GV.lgApply) GV.lgApply(snap.groups, new Map(snap.layers.map(m => [m.key, m.grp || ''])));
     if (snap.base) GV.setBase(snap.base);
     if (snap.view) GV.map.setView([snap.view.lat, snap.view.lng], snap.view.z, { animate: false });
