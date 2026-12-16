@@ -36,9 +36,17 @@
     return 'struct'; };
   const TYPE_AR = { hydrant: 'حنفية حريق', panel: 'لوحة كهربا', valve: 'محبس', manhole: 'منهول/غرفة', box: 'سيرفيس بوكس/عداد', pole: 'عمود', struct: 'عنصر' };
   // minimum horizontal clearance (m) between parallel lines of two networks — defaults, editable
-  const CLR0 = { 'water|sewer': 3, 'water|storm': 1.5, 'water|irrig': 0.5, 'water|power': 1, 'water|light': 0.6, 'water|tele': 0.5, 'water|gas': 1, 'sewer|storm': 1, 'sewer|irrig': 1, 'sewer|power': 1, 'sewer|light': 0.6, 'sewer|tele': 0.5, 'sewer|gas': 1, 'storm|power': 1, 'storm|tele': 0.5, 'storm|gas': 1, 'irrig|power': 0.5, 'power|light': 0.3, 'power|tele': 0.3, 'power|gas': 1, 'light|tele': 0.3, 'tele|gas': 0.5, '*': 0.5 };
-  const P0 = { vert: 0.45, vertAny: 0.3, onLine: 0.5, structGap: 1, hydPanel: 3, panelFront: 1.5, kerb: 0.3, minRun: 4, crossAng: 45 };
-  const cfg = () => { try { return Object.assign({ clr: Object.assign({}, CLR0), p: Object.assign({}, P0) }, JSON.parse(GV.store.get('gv_clashcfg') || '{}')); } catch (e) { return { clr: Object.assign({}, CLR0), p: Object.assign({}, P0) }; } };
+  // minimum horizontal clearance (m) between parallel lines of two networks — engineering standards, ready to use.
+  // EXPRO = Saudi "Utilities Design Guideline" (National Manual for Projects Management): potable water ↔ sewer / storm / reclaimed
+  // 3.0 m horizontal and 0.5 m vertical with the water above; potable water ↔ gas / dry utilities 1.0 m. The rest are common
+  // utility-coordination practice values (marked so in the sheet).
+  const CLR0 = { 'water|sewer': 3, 'water|storm': 3, 'water|irrig': 3, 'water|power': 1, 'water|light': 1, 'water|tele': 1, 'water|gas': 1, 'sewer|storm': 1, 'sewer|irrig': 1, 'sewer|power': 1, 'sewer|light': 0.6, 'sewer|tele': 0.5, 'sewer|gas': 1, 'storm|power': 1, 'storm|tele': 0.5, 'storm|gas': 1, 'irrig|power': 0.5, 'power|light': 0.3, 'power|tele': 0.3, 'power|gas': 1, 'light|tele': 0.3, 'tele|gas': 0.5, '*': 0.5 };
+  const SRC_CLR = { 'water|sewer': 'EXPRO', 'water|storm': 'EXPRO', 'water|irrig': 'EXPRO (مياه غير صالحة للشرب)', 'water|power': 'EXPRO', 'water|light': 'EXPRO', 'water|tele': 'EXPRO', 'water|gas': 'EXPRO' };
+  const P0 = { vert: 0.5, vertAny: 0.3, onLine: 0.5, structGap: 1, hydPanel: 3, panelFront: 1.5, kerb: 0.3, minRun: 4, crossAng: 45, hydKerb: 10, hydBld: 15 };
+  const SRC_P = { vert: 'EXPRO 2.9.1.1', hydKerb: 'EXPRO 2.9.6.1', hydBld: 'EXPRO 2.9.6.1' };
+  // minimum cover to the top of the pipe (m) — EXPRO: water 1.0 (max 2.0) · gravity sewer 1.0 · storm 1.2 · irrigation 0.9
+  const COVER0 = { water: [1, 2], sewer: [1, 6], storm: [1.2, 4], irrig: [0.9, null] };
+  const cfg = () => { let u = {}; try { u = JSON.parse(GV.store.get('gv_clashcfg') || '{}'); } catch (e) { } return { clr: Object.assign({}, CLR0, u.clr || {}), p: Object.assign({}, P0, u.p || {}), cover: Object.assign({}, COVER0, u.cover || {}), notes: u.notes || [] }; };
   const clrOf = (C, a, b) => { const k1 = a + '|' + b, k2 = b + '|' + a; return C.clr[k1] != null ? C.clr[k1] : C.clr[k2] != null ? C.clr[k2] : C.clr['*']; };
   /* ---------- projects ---------- */
   const PJ = () => { try { return JSON.parse(GV.store.get('gv_projects') || '[]'); } catch (e) { return []; } };
@@ -60,7 +68,7 @@
     near(x, y, r) { const c = this.c, out = new Set(); for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++) for (let j = Math.floor((y - r) / c); j <= Math.floor((y + r) / c); j++) { const a = this.m.get(i + ',' + j); if (a) a.forEach(v => out.add(v)); } return out; } }
   const num = v => { if (v == null || v === '') return null; const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : null; };
   const pick = (p, re) => { const k = Object.keys(p || {}).find(x => re.test(x)); return k ? num(p[k]) : null; };
-  const RE = { si: /^(start_?pipe_?elevation|startpipeelevation|us_?(pipe_?)?il|us_?inv(ert)?(_?level)?|start_?inv(ert)?(_?level)?|start_?il|upstream_?invert)$/i, ei: /^(end_?pipe_?elevation|endpipeelevation|ds_?(pipe_?)?il|ds_?inv(ert)?(_?level)?|end_?inv(ert)?(_?level)?|end_?il|downstream_?invert)$/i, dia: /^(diameter|dia|nominal_?dia(meter)?|size|pipe_?size|قطر)$/i, depth: /^(depth|cover|عمق|burial_?depth|laying_?depth)$/i, gl: /^(ground_?elevation|gl|ground_?level|cover_?level)$/i, id: /^(facilityid|facility_?id|asset_?id|name|label|tag|id|objectid)$/i };
+  const RE = { si: /^(start_?pipe_?elevation|startpipeelevation|us_?(pipe_?)?il|us_?inv(ert)?(_?level)?|start_?inv(ert)?(_?level)?|start_?il|upstream_?invert)$/i, ei: /^(end_?pipe_?elevation|endpipeelevation|ds_?(pipe_?)?il|ds_?inv(ert)?(_?level)?|end_?inv(ert)?(_?level)?|end_?il|downstream_?invert)$/i, dia: /^(diameter|dia|nominal_?dia(meter)?|size|pipe_?size|قطر)$/i, depth: /^(depth|cover|عمق|burial_?depth|laying_?depth)$/i, gl: /^(ground_?elevation|gl|ground_?level|cover_?level)$/i, sg: /^(start_?pipe_?ground_?elevation|startpipegroundelevation|us_?gl|start_?gl|us_?ground(_?level)?)$/i, eg: /^(end_?pipe_?ground_?elevation|endpipegroundelevation|ds_?gl|end_?gl|ds_?ground(_?level)?)$/i, id: /^(facilityid|facility_?id|asset_?id|name|label|tag|id|objectid)$/i };
   const fid = (l, f) => { const p = f.properties || {}; const k = Object.keys(p).find(x => RE.id.test(x)); return l.name + (k ? ' #' + p[k] : ''); };
 
   /* ---------- the checker ---------- */
@@ -77,7 +85,7 @@
         if (role === 'skip') return;
         if (g.type === 'Point' || g.type === 'MultiPoint') { const c = g.type === 'Point' ? g.coordinates : g.coordinates[0]; if (f.properties && f.properties.Text != null) return; PT.push({ l, f, d, st, t: typeOf(l, f), p: toM(c) }); return; }
         linesOf(g).forEach(c => { if (c.length < 2) return; const m = c.map(toM); let L = 0; const cum = [0]; for (let i = 1; i < m.length; i++) { L += Math.hypot(m[i][0] - m[i - 1][0], m[i][1] - m[i - 1][1]); cum.push(L); }
-          const p = f.properties || {}; const dia = pick(p, RE.dia); LN.push({ l, f, d, st, c: m, cum, L, si: pick(p, RE.si), ei: pick(p, RE.ei), dia: dia ? (dia > 20 ? dia / 1000 : dia) : null, depth: pick(p, RE.depth), cable: d === 'power' || d === 'light' || d === 'tele' }); }); }); });
+          const p = f.properties || {}; const dia = pick(p, RE.dia); LN.push({ l, f, d, st, c: m, cum, L, si: pick(p, RE.si), ei: pick(p, RE.ei), sg: pick(p, RE.sg), eg: pick(p, RE.eg), dia: dia ? (dia > 20 ? dia / 1000 : dia) : null, depth: pick(p, RE.depth), cable: d === 'power' || d === 'light' || d === 'tele' }); }); }); });
     const out = []; const add = (sev, code, msg, ll, a, b) => out.push({ sev, code, msg, ll: toLL(ll), a: a ? fid(a.l, a.f) : '', b: b ? fid(b.l, b.f) : '', key: code + '|' + (a ? fid(a.l, a.f) : '') + '|' + (b ? fid(b.l, b.f) : '') + '|' + Math.round(ll[0]) + ',' + Math.round(ll[1]) });
     // segment grid of network lines
     const SG = new Grid(10); LN.forEach((o, oi) => { for (let i = 1; i < o.c.length; i++) SG.add(o.c[i - 1][0], o.c[i - 1][1], o.c[i][0], o.c[i][1], [oi, i]); });
@@ -125,11 +133,19 @@
       KG.near(A.p[0], A.p[1], C.p.kerb).forEach(([ki, j]) => { const K = KB[ki]; const [dd] = segD(A.p, K.c[j - 1], K.c[j]); if (dd < C.p.kerb) add('err', 'KERB', nmA + ' جاي على البلدورة (' + dd.toFixed(2) + ' م من خطها)', A.p, A, K); });
       // d. inside landscape / building / road
       ZG.near(A.p[0], A.p[1], 0).forEach(zi => { const z = ZN[zi]; if (A.p[0] < z.bb[0] || A.p[0] > z.bb[2] || A.p[1] < z.bb[1] || A.p[1] > z.bb[3] || !inRing(A.p, z.r)) return;
-        if (z.d === 'land') add('warn', 'LAND', nmA + ' داخل اللاندسكيب', A.p, A, z); else if (z.d === 'bld') add('err', 'BLD', nmA + ' داخل حدود مبنى/قطعة', A.p, A, z); });
+        if (z.d === 'land') add(A.t === 'hydrant' ? 'err' : 'warn', 'LAND', nmA + ' داخل اللاندسكيب' + (A.t === 'hydrant' ? ' — حنفية الحريق لازم تبقى ظاهرة ومش مستخبية في الزرع' : ''), A.p, A, z); else if (z.d === 'bld') add('err', 'BLD', nmA + ' داخل حدود مبنى/قطعة', A.p, A, z); });
     });
     // 4) network lines through buildings
     LN.forEach(A => { if (!NETS.includes(A.d)) return; const hit = new Set(); for (let i = 1; i < A.c.length; i++) { const L = Math.hypot(A.c[i][0] - A.c[i - 1][0], A.c[i][1] - A.c[i - 1][1]); for (let s = 0; s <= L; s += 2) { const p = [A.c[i - 1][0] + (A.c[i][0] - A.c[i - 1][0]) * s / (L || 1), A.c[i - 1][1] + (A.c[i][1] - A.c[i - 1][1]) * s / (L || 1)];
       ZG.near(p[0], p[1], 0).forEach(zi => { const z = ZN[zi]; if (z.d !== 'bld' || hit.has(zi) || p[0] < z.bb[0] || p[0] > z.bb[2] || p[1] < z.bb[1] || p[1] > z.bb[3] || !inRing(p, z.r)) return; hit.add(zi); add('err', 'LBLD', 'خط ' + DISC[A.d].replace(/^\S+\s/, '') + ' داخل حدود مبنى/قطعة', p, A, z); }); } } });
+    // 4b) cover depth (needs invert + ground levels on the pipe)
+    LN.forEach(A => { const cv = C.cover[A.d]; if (!cv || A.si == null || A.ei == null || A.sg == null || A.eg == null) return; const dd = A.dia || 0;
+      [[A.sg - (A.si + dd), A.c[0], 'البداية'], [A.eg - (A.ei + dd), A.c[A.c.length - 1], 'النهاية']].forEach(([cov, p, w]) => { if (cov < 0 || cov > 30) return;
+        if (cov < cv[0]) add('err', 'COVER', 'غطا خط ' + DISC[A.d].replace(/^\S+\s/, '') + ' عند ' + w + ' ' + cov.toFixed(2) + ' م — أقل من ' + cv[0] + ' م', p, A, null);
+        else if (cv[1] != null && cov > cv[1]) add('warn', 'COVER', 'خط ' + DISC[A.d].replace(/^\S+\s/, '') + ' عميق عند ' + w + ': غطا ' + cov.toFixed(2) + ' م — أكتر من ' + cv[1] + ' م', p, A, null); }); });
+    // 4c) fire hydrants: within reach of the kerb, away from buildings
+    const hyd = PT.filter(o => o.t === 'hydrant'); if (hyd.length && KB.length) hyd.forEach(A => { let best = Infinity; KG.near(A.p[0], A.p[1], C.p.hydKerb + 5).forEach(([ki, j]) => { const K = KB[ki]; const [dd] = segD(A.p, K.c[j - 1], K.c[j]); if (dd < best) best = dd; }); if (best > C.p.hydKerb) add('warn', 'HYDKERB', 'حنفية حريق بعيدة عن البلدورة/الطريق ' + (best === Infinity ? 'أكتر من ' + (C.p.hydKerb + 5) : best.toFixed(1)) + ' م — الحد الأقصى ' + C.p.hydKerb + ' م', A.p, A, null); });
+    if (hyd.length) hyd.forEach(A => { ZG.near(A.p[0], A.p[1], C.p.hydBld).forEach(zi => { const z = ZN[zi]; if (z.d !== 'bld') return; let dmin = Infinity; for (let i = 1; i < z.r.length; i++) dmin = Math.min(dmin, segD(A.p, z.r[i - 1], z.r[i])[0]); if (dmin < C.p.hydBld && !inRing(A.p, z.r)) add('warn', 'HYDBLD', 'حنفية حريق على بعد ' + dmin.toFixed(1) + ' م من مبنى — المطلوب ' + C.p.hydBld + ' م على الأقل', A.p, A, z); }); });
     // 5) shop drawing / as-built drifting from the design
     const byD = {}; LN.concat(PT.map(p => Object.assign({ c: [p.p] }, p))).forEach(o => { (byD[o.d + '|' + o.st] = byD[o.d + '|' + o.st] || []).push(o); });
     Object.keys(byD).filter(k => !/\|design$/.test(k)).forEach(k => { const d = k.split('|')[0]; const D = byD[d + '|design']; if (!D) return; const DG = new Grid(10); D.forEach((o, oi) => { if (o.c.length === 1) DG.add(o.c[0][0], o.c[0][1], o.c[0][0], o.c[0][1], [oi, 0]); else for (let i = 1; i < o.c.length; i++) DG.add(o.c[i - 1][0], o.c[i - 1][1], o.c[i][0], o.c[i][1], [oi, i]); });
@@ -147,6 +163,16 @@
   }
   GV.runClash = run;
 
+  /* ---------- clearances written on the drawings (CAD notes / texts) ---------- */
+  const KW = { water: /water|potable|w\.?m\b|مياه|مية|ماء/i, sewer: /sewer|sanitary|waste|s\.?s\b|صرف/i, storm: /storm|drain|سيول|أمطار|امطار/i, power: /power|elec|cable|l\.?v\b|m\.?v\b|كهرب|كابل|كيبل/i, tele: /tele|comm|fib|اتصالات/i, gas: /gas|غاز/i, irrig: /irrig|tse|treated|ري\b/i, light: /light|إنارة|انارة/i };
+  function scanNotes(pid) { const out = [], seen = new Set(); const re = /(clear(ance)?|separat|distance|spacing|apart|offset|min(imum)?\.?\s|فاصل|مسافة|المسافة|يبعد|بعد)/i, nre = /(\d+(?:[.,]\d+)?)\s*(mm|cm|m\b|م\b|مم|سم|متر|مللي)/gi;
+    members(pid).forEach(({ l }) => l.features.forEach(f => { const p = f.properties || {}; const t = p.Text != null ? String(p.Text) : null; if (!t || t.length < 8 || !re.test(t)) return; const tt = t.replace(/\\P|\{|\}|\\[A-Za-z][^;]*;/g, ' ').replace(/\s+/g, ' ').trim(); if (seen.has(tt)) return; seen.add(tt);
+      let m, vals = []; nre.lastIndex = 0; while ((m = nre.exec(tt))) { let v = parseFloat(m[1].replace(',', '.')); const u = m[2].toLowerCase(); if (/mm|مم|مللي/.test(u)) v /= 1000; else if (/cm|سم/.test(u)) v /= 100; if (v > 0 && v <= 20) vals.push(v); } if (!vals.length) return;
+      const nets = Object.keys(KW).filter(k => KW[k].test(tt)); let key = null; const v = vals[0];
+      if (nets.length >= 2) { const k2 = nets.slice(0, 2).join('|'), k3 = nets.slice(0, 2).reverse().join('|'); key = CLR0[k2] != null ? k2 : CLR0[k3] != null ? k3 : null; if (/vert|رأس|راس|above|below|فوق|تحت|cross|تقاطع/i.test(tt) && /water|مياه|مية/i.test(tt) && /sewer|storm|صرف|سيول/i.test(tt)) key = 'p.vert'; }
+      out.push({ text: tt, val: +v.toFixed(3), key, layer: l.name }); })); return out; }
+  GV.clashNotes = scanNotes;
+
   /* ---------- UI ---------- */
   const sh = el('div', 'sheet panel right'); sh.id = 'clashSheet';
   sh.innerHTML = '<div class="grab"></div><div class="sh-head"><h2>🏗 المشروع وفحص التعارضات</h2><button class="icon-btn" data-close>✕</button></div><div class="sh-body" id="clashBody"></div>';
@@ -160,33 +186,66 @@
     const nm = el('input'); nm.placeholder = 'اسم مشروع جديد'; const nb = el('button', 'chip done', '➕ مشروع جديد');
     nb.onclick = () => { const n = nm.value.trim(); if (!n) return GV.toast('اكتب اسم المشروع'); const id = 'P' + Date.now().toString(36); list.push({ id, name: n, auto: true }); savePJ(list); GV.store.set('gv_proj', id); render(); };
     nm.addEventListener('keydown', e => { if (e.key === 'Enter') nb.click(); });
-    r1.append(ps, nm, nb); s1.appendChild(r1); b.appendChild(s1);
+    const del = el('button', 'chip', '🗑 امسح المشروع'); del.disabled = !pid; del.title = 'بيمسح تعريف المشروع بس — الملفات والطبقات نفسها بتفضل زي ما هي';
+    del.onclick = () => { const P0_ = list.find(p => p.id === pid); if (!P0_ || !confirm('تمسح مشروع «' + P0_.name + '»؟\nالطبقات والملفات مش هتتمسح — بس هتتشال من المشروع.')) return; GV.sources.forEach(src => src.layers.forEach(l => { if (l.proj === pid) l.proj = null; })); savePJ(list.filter(p => p.id !== pid)); GV.store.set('gv_proj', ''); if (GV.clashLast && GV.clashLast.pid === pid) { GV.clashLast = null; if (mk) { GV.map.removeLayer(mk); mk = null; } } lastKeys = new Set(); if (GV.onDirty) GV.onDirty(); GV.toast('اتمسح المشروع'); render(); };
+    r1.append(ps, nm, nb, del); s1.appendChild(r1); b.appendChild(s1);
     if (!pid) { b.appendChild(el('p', 'muted small', 'اعمل مشروع (مثلاً "مشروع الفرسان")، وبعدين ضيف عليه كل الكاد والداتا: التصميم، الشوب دروينج، المنفذ، لكل الشبكات واللاندسكيب والبلدورة والمباني.')); GV.openSheet('#clashSheet'); return; }
     const P = list.find(p => p.id === pid);
     // 2) drawings in the project
     const s2 = el('div', 'step'); s2.appendChild(el('b', null, '2 · اللوحات والطبقات اللي في المشروع'));
     s2.appendChild(el('div', 'muted small', 'علّم الطبقات اللي تبع المشروع، والبرنامج بيعرف الشبكة لوحده من الاسم — صحّحها لو غلط. البلدورة واللاندسكيب والمباني بتتفحص كحدود.'));
-    const A = allLayers(); const rows = el('div', 'cklist'); rows.style.maxHeight = '320px';
-    A.forEach(({ l, s }) => { const r = el('div', 'clash-row'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = l.proj === pid;
-      const ds = el('select'); Object.keys(DISC).forEach(k => opt(ds, k, DISC[k])); ds.value = l.disc || discOf(l.name + ' ' + s.name);
-      const st = el('select'); Object.keys(STAGE).forEach(k => opt(st, k, STAGE[k])); st.value = l.stage || (/shop|شوب/i.test(s.name) ? 'shop' : /as.?built|منفذ|asbuilt/i.test(s.name) ? 'asbuilt' : 'design');
-      const set = () => { l.proj = cb.checked ? pid : (l.proj === pid ? null : l.proj); l.disc = ds.value; l.stage = st.value; if (GV.onDirty) GV.onDirty(); };
-      cb.onchange = set; ds.onchange = set; st.onchange = set;
-      const n = el('span', null); n.append(el('b', null, l.name), el('small', 'muted', ' ' + s.name + ' · ' + l.features.length.toLocaleString('en')));
-      r.append(cb, n, ds, st); rows.appendChild(r); });
-    const r2 = el('div', 'mp-btns'); const al = el('button', 'chip', 'علّم الكل'); al.onclick = () => { rows.querySelectorAll('input[type=checkbox]').forEach(c => { if (!c.checked) { c.checked = true; c.onchange(); } }); };
+    const A = allLayers(); const rows = el('div', 'cklist clash-groups'); rows.style.maxHeight = '380px';
+    // groups as the user named them; layers outside any group are shown under their file name
+    const gl = GV.groupsList ? GV.groupsList() : []; const inG = new Set(); const buckets = [];
+    gl.forEach(g => { const xs = A.filter(x => g.layers.indexOf(x.l) >= 0); xs.forEach(x => inG.add(x.l)); if (xs.length) buckets.push({ name: '📁 ' + g.name, xs }); });
+    const bySrc = new Map(); A.filter(x => !inG.has(x.l)).forEach(x => { if (!bySrc.has(x.s)) bySrc.set(x.s, []); bySrc.get(x.s).push(x); }); const singles = []; bySrc.forEach((xs, src) => { if (xs.length > 1) buckets.push({ name: '📄 ' + src.name, xs }); else singles.push(...xs); }); if (singles.length) buckets.push({ name: '📄 ملفات من غير جروب', xs: singles });
+    const allCb = []; let lastIdx = null;
+    const setL = (x, on, ds, st) => { const l = x.l; l.proj = on ? pid : (l.proj === pid ? null : l.proj); if (ds) l.disc = ds; if (st) l.stage = st; };
+    const dirty = () => { if (GV.onDirty) GV.onDirty(); cnt(); };
+    const cnt = () => { const n = A.filter(x => x.l.proj === pid).length; cntEl.textContent = 'في المشروع: ' + n + ' طبقة من ' + A.length; buckets.forEach(bk => { const k = bk.xs.filter(x => x.l.proj === pid).length; bk.cb.checked = k === bk.xs.length; bk.cb.indeterminate = k > 0 && k < bk.xs.length; bk.cn.textContent = k + '/' + bk.xs.length; }); };
+    buckets.forEach(bk => { const det = el('details', 'clash-grp'); det.open = buckets.length <= 3; const sm = el('summary'); const gcb = el('input'); gcb.type = 'checkbox'; gcb.onclick = e => e.stopPropagation();
+      gcb.onchange = () => { bk.xs.forEach(x => { setL(x, gcb.checked); x.cb.checked = gcb.checked; }); dirty(); };
+      const gds = el('select'); opt(gds, '', 'الشبكة: زي ما هي'); Object.keys(DISC).forEach(k => opt(gds, k, DISC[k])); gds.onclick = e => e.stopPropagation(); gds.onchange = () => { if (!gds.value) return; bk.xs.forEach(x => { x.l.disc = gds.value; x.ds.value = gds.value; }); dirty(); };
+      const gst = el('select'); opt(gst, '', 'المرحلة: زي ما هي'); Object.keys(STAGE).forEach(k => opt(gst, k, STAGE[k])); gst.onclick = e => e.stopPropagation(); gst.onchange = () => { if (!gst.value) return; bk.xs.forEach(x => { x.l.stage = gst.value; x.st.value = gst.value; }); dirty(); };
+      const cn = el('small', 'muted'); bk.cb = gcb; bk.cn = cn; sm.append(gcb, el('b', null, bk.name), cn, gds, gst); det.appendChild(sm);
+      bk.xs.forEach(x => { const { l, s } = x; const r = el('div', 'clash-row'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = l.proj === pid; const idx = allCb.length; allCb.push(x); x.cb = cb;
+        const ds = el('select'); Object.keys(DISC).forEach(k => opt(ds, k, DISC[k])); ds.value = l.disc || discOf(l.name + ' ' + s.name); x.ds = ds;
+        const st = el('select'); Object.keys(STAGE).forEach(k => opt(st, k, STAGE[k])); st.value = l.stage || (/shop|شوب/i.test(s.name) ? 'shop' : /as.?built|منفذ|asbuilt/i.test(s.name) ? 'asbuilt' : 'design'); x.st = st;
+        // Shift = everything between the last click and this one gets the same state
+        cb.onclick = e => { if (e.shiftKey && lastIdx != null) { const [i0, i1] = [Math.min(lastIdx, idx), Math.max(lastIdx, idx)]; for (let i = i0; i <= i1; i++) { allCb[i].cb.checked = cb.checked; setL(allCb[i], cb.checked, allCb[i].ds.value, allCb[i].st.value); } } else setL(x, cb.checked, ds.value, st.value); lastIdx = idx; dirty(); };
+        ds.onchange = () => { l.disc = ds.value; dirty(); }; st.onchange = () => { l.stage = st.value; dirty(); };
+        const n = el('span', null); n.append(el('b', null, l.name), el('small', 'muted', ' · ' + (s.name !== l.name && !/^📁/.test(bk.name) || bk.xs.length > 1 && /غير جروب/.test(bk.name) ? s.name + ' · ' : '') + l.features.length.toLocaleString('en')));
+        r.append(cb, n, ds, st); det.appendChild(r); });
+      rows.appendChild(det); });
+    const r2 = el('div', 'mp-btns'); const cntEl = el('span', 'muted small');
+    const al = el('button', 'chip', '☑️ علّم الكل'); al.onclick = () => { allCb.forEach(x => { x.cb.checked = true; setL(x, true, x.ds.value, x.st.value); }); dirty(); };
+    const nn = el('button', 'chip', '⬜ إلغاء الكل'); nn.onclick = () => { allCb.forEach(x => { x.cb.checked = false; setL(x, false); }); dirty(); };
     const addF = el('button', 'chip done', '📂 ضيف كاد / داتا للمشروع'); addF.onclick = () => { GV._pickPending = added => { (added || []).forEach(src => src.layers.forEach(l => { l.proj = pid; l.disc = discOf(l.name + ' ' + src.name); l.stage = /shop|شوب/i.test(src.name) ? 'shop' : /as.?built|منفذ/i.test(src.name) ? 'asbuilt' : 'design'; })); if (GV.onDirty) GV.onDirty(); render(); setTimeout(() => go(true), 300); }; GV.pickData(); };
-    r2.append(addF, al); s2.append(r2, rows); b.appendChild(s2);
+    r2.append(addF, al, nn, cntEl); s2.append(r2, el('div', 'muted small', '💡 دوس Shift وانت بتعلّم عشان تعلّم كل الطبقات اللي بين الاتنين مرة واحدة. ومن سطر الجروب تقدر تعلّم الجروب كله وتحدد شبكته ومرحلته مرة واحدة.'), rows); b.appendChild(s2); cnt();
     // 3) rules
-    const C = cfg(); const s3 = el('details', 'step'); s3.appendChild(el('summary', null, '3 · المسافات والقواعد (قيم افتراضية — عدّلها حسب مواصفات المشروع)'));
-    const g3 = el('div', 'clash-cfg'); const inp = (lab, get, set) => { const r = el('label', 'sty-r'); const i = el('input'); i.type = 'number'; i.step = 0.05; i.value = get(); i.onchange = () => { set(+i.value); GV.store.set('gv_clashcfg', JSON.stringify(C)); }; r.append(el('span', null, lab), i); g3.appendChild(r); };
-    inp('المية فوق الصرف/السيول عند التقاطع بـ (م)', () => C.p.vert, v => C.p.vert = v); inp('أي تقاطع تاني — مسافة رأسية (م)', () => C.p.vertAny, v => C.p.vertAny = v);
-    inp('حنفية الحريق بعيد عن لوحة الكهربا (م)', () => C.p.hydPanel, v => C.p.hydPanel = v); inp('مساحة قدام اللوحة (م)', () => C.p.panelFront, v => C.p.panelFront = v);
-    inp('عنصرين من شبكتين مختلفتين (م)', () => C.p.structGap, v => C.p.structGap = v); inp('عنصر فوق خط شبكة تانية (م)', () => C.p.onLine, v => C.p.onLine = v);
-    inp('بُعد العنصر عن خط البلدورة (م)', () => C.p.kerb, v => C.p.kerb = v); inp('أقل طول للتوازي عشان يتحسب (م)', () => C.p.minRun, v => C.p.minRun = v); inp('أقل زاوية تقاطع (°)', () => C.p.crossAng, v => C.p.crossAng = v);
+    const C = cfg(); const s3 = el('details', 'step'); s3.appendChild(el('summary', null, '3 · المسافات والقواعد — جاهزة من المواصفات (مش محتاج تكتب حاجة)'));
+    const g3 = el('div', 'clash-cfg');
+    g3.appendChild(el('div', 'muted small', 'القيم دي متحطوطة جاهزة: اللي عليها 📘 من الدليل السعودي لتصميم المرافق (EXPRO — الدليل الوطني لإدارة المشروعات)، والباقي قيم تنسيق مرافق شائعة. ولو في لوحاتك ملاحظة فيها مسافة (زي MIN. CLEARANCE 500mm) البرنامج بيلقطها لوحده تحت. ولو المشروع له مواصفات خاصة عدّل الرقم بس.'));
+    const save = () => { const u = { p: {}, clr: {}, cover: {}, notes: C.notes }; Object.keys(C.p).forEach(k => { if (C.p[k] !== P0[k]) u.p[k] = C.p[k]; }); Object.keys(C.clr).forEach(k => { if (C.clr[k] !== CLR0[k]) u.clr[k] = C.clr[k]; }); Object.keys(C.cover).forEach(k => { if (String(C.cover[k]) !== String(COVER0[k])) u.cover[k] = C.cover[k]; }); GV.store.set('gv_clashcfg', JSON.stringify(u)); };
+    const inp = (lab, get, set, src, def) => { const r = el('label', 'sty-r'); const i = el('input'); i.type = 'number'; i.step = 0.05; i.value = get(); i.onchange = () => { set(+i.value); save(); i.classList.toggle('chg', +i.value !== def); }; if (def != null && get() !== def) i.classList.add('chg'); r.append(el('span', null, (src ? '📘 ' : '') + lab + (src ? ' <' + src + '>' : '')), i); r.firstChild.textContent = (src ? '📘 ' : '') + lab; if (src) r.title = 'المرجع: ' + src; g3.appendChild(r); };
+    g3.appendChild(el('b', 'sty-h', 'تقاطعات'));
+    inp('المية فوق الصرف/السيول عند التقاطع بـ (م)', () => C.p.vert, v => C.p.vert = v, SRC_P.vert, P0.vert); inp('أي تقاطع تاني — مسافة رأسية (م)', () => C.p.vertAny, v => C.p.vertAny = v, null, P0.vertAny); inp('أقل زاوية تقاطع (°)', () => C.p.crossAng, v => C.p.crossAng = v, null, P0.crossAng);
+    g3.appendChild(el('b', 'sty-h', 'حنفيات الحريق واللوحات والعناصر'));
+    inp('حنفية الحريق — أقصى بُعد عن البلدورة/الطريق (م)', () => C.p.hydKerb, v => C.p.hydKerb = v, SRC_P.hydKerb, P0.hydKerb); inp('حنفية الحريق — أقل بُعد عن المباني (م)', () => C.p.hydBld, v => C.p.hydBld = v, SRC_P.hydBld, P0.hydBld);
+    inp('حنفية الحريق بعيد عن لوحة الكهربا (م)', () => C.p.hydPanel, v => C.p.hydPanel = v, null, P0.hydPanel); inp('مساحة قدام اللوحة (م)', () => C.p.panelFront, v => C.p.panelFront = v, null, P0.panelFront);
+    inp('عنصرين من شبكتين مختلفتين (م)', () => C.p.structGap, v => C.p.structGap = v, null, P0.structGap); inp('عنصر فوق خط شبكة تانية (م)', () => C.p.onLine, v => C.p.onLine = v, null, P0.onLine); inp('بُعد العنصر عن خط البلدورة (م)', () => C.p.kerb, v => C.p.kerb = v, null, P0.kerb);
+    g3.appendChild(el('b', 'sty-h', 'أقل غطا فوق الماسورة (م)'));
+    Object.keys(COVER0).forEach(k => inp(DISC[k].replace(/^\S+\s/, ''), () => C.cover[k][0], v => C.cover[k] = [v, C.cover[k][1]], 'EXPRO', COVER0[k][0]));
     g3.appendChild(el('b', 'sty-h', 'أقل مسافة أفقية بين خطين ماشيين جنب بعض (م)'));
-    Object.keys(C.clr).forEach(k => inp(k === '*' ? 'أي شبكتين تانيين' : k.split('|').map(x => DISC[x].replace(/^\S+\s/, '')).join(' ↔ '), () => C.clr[k], v => C.clr[k] = v));
-    const rs = el('button', 'chip', '↺ القيم الافتراضية'); rs.onclick = () => { GV.store.set('gv_clashcfg', ''); render(); }; g3.appendChild(rs);
+    Object.keys(C.clr).forEach(k => inp(k === '*' ? 'أي شبكتين تانيين' : k.split('|').map(x => DISC[x].replace(/^\S+\s/, '')).join(' ↔ '), () => C.clr[k], v => C.clr[k] = v, SRC_CLR[k], CLR0[k]));
+    inp('أقل طول للتوازي عشان يتحسب (م)', () => C.p.minRun, v => C.p.minRun = v, null, P0.minRun);
+    // values written on the project's own drawings
+    const found = scanNotes(pid); const nb2 = el('div', 'clash-notes');
+    nb2.appendChild(el('b', 'sty-h', '📝 مسافات لقيتها مكتوبة في لوحات المشروع' + (found.length ? ' (' + found.length + ')' : '')));
+    if (!found.length) nb2.appendChild(el('div', 'muted small', 'مفيش ملاحظات فيها مسافات في الكاد بتاع المشروع — شغالين بالقيم القياسية.'));
+    found.slice(0, 30).forEach(n => { const r = el('div', 'clash-note'); r.append(el('span', null, '«' + n.text.slice(0, 140) + '»'), el('small', 'muted', n.layer)); if (n.key) { const k0 = n.key; const cur = k0.startsWith('p.') ? C.p[k0.slice(2)] : C.clr[k0]; const lab = k0.startsWith('p.') ? 'المسافة الرأسية' : k0.split('|').map(x => DISC[x].replace(/^\S+\s/, '')).join(' ↔ '); const ap = el('button', 'chip' + (cur === n.val ? ' on' : ''), cur === n.val ? '✓ متطبق: ' + lab + ' = ' + n.val + ' م' : 'طبّق ' + n.val + ' م على ' + lab + ' (حالياً ' + cur + ')'); ap.onclick = () => { if (k0.startsWith('p.')) C.p[k0.slice(2)] = n.val; else C.clr[k0] = n.val; save(); render(); }; r.appendChild(ap); } nb2.appendChild(r); });
+    g3.appendChild(nb2);
+    const rs = el('button', 'chip', '↺ رجّع القيم القياسية'); rs.onclick = () => { GV.store.set('gv_clashcfg', ''); render(); }; g3.appendChild(rs);
     s3.appendChild(g3); b.appendChild(s3);
     // 4) run + auto
     const s4 = el('div', 'step'); const au = el('label', 'ck'); const ac = el('input'); ac.type = 'checkbox'; ac.checked = P.auto !== false; ac.onchange = () => { P.auto = ac.checked; savePJ(list); }; au.append(ac, el('span', null, 'افحص تلقائي كل ما أضيف أو أعدّل لوحة في المشروع'));
@@ -222,7 +281,7 @@
     if (!sig) { sig = s; return; } if (s !== sig) { sig = s; clearTimeout(tmr); tmr = setTimeout(() => go(true), 1500); } }, 3000);
   // tools tile + styles
   { const t = [...document.querySelectorAll('#toolsSheet .tool b')].find(b => b.textContent === 'إضافة سيرفيس'); if (t) { const bt = el('button', 'tool'); bt.innerHTML = '<span>🏗</span><b>المشروع وفحص التعارضات</b><small>كل الشبكات واللوحات · تقاطعات · مسافات · بلدورة · لاندسكيب</small>'; bt.onclick = render; t.parentNode.parentNode.insertBefore(bt, t.parentNode); } }
-  const css = document.createElement('style'); css.textContent = '.clash-row{display:grid;grid-template-columns:auto 1fr 130px 120px;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}.clash-row select{min-width:0}.clash-list{max-height:420px;overflow:auto}.clash-it{padding:8px 10px;border-radius:10px;margin:4px 0;background:var(--bg);cursor:pointer;display:flex;flex-direction:column;gap:2px;border-inline-start:4px solid #999}.clash-it.err{border-color:#e53935}.clash-it.warn{border-color:#fb8c00}.clash-it.info{border-color:#43a047}#clashSheet.min .sh-body{display:none}';
+  const css = document.createElement('style'); css.textContent = '.clash-row{display:grid;grid-template-columns:auto 1fr 130px 120px;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}.clash-row select{min-width:0}.clash-list{max-height:420px;overflow:auto}.clash-it{padding:8px 10px;border-radius:10px;margin:4px 0;background:var(--bg);cursor:pointer;display:flex;flex-direction:column;gap:2px;border-inline-start:4px solid #999}.clash-it.err{border-color:#e53935}.clash-it.warn{border-color:#fb8c00}.clash-it.info{border-color:#43a047}#clashSheet.min .sh-body{display:none}.clash-grp{border:1px solid var(--line);border-radius:10px;margin:6px 0;padding:0 8px}.clash-grp>summary{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 0;cursor:pointer}.clash-grp>summary b{flex:1}.clash-grp>summary select{max-width:130px}.clash-cfg input.chg{outline:2px solid #fb8c00}.clash-note{display:flex;flex-direction:column;gap:4px;padding:6px 8px;margin:4px 0;border-radius:8px;background:var(--bg)}';
   document.head.appendChild(css);
   GV.discOf = discOf; GV.DISC = DISC; GV.clashType = typeOf;
 })();
