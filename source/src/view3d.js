@@ -9,7 +9,7 @@
   const DEPTH = { water: 1.2, sewer: 2.5, storm: 2.0, irrig: 0.9, power: 0.9, light: 0.7, tele: 0.6, gas: 1.0, other: 1.0 };
   const DIA0 = { water: 0.16, sewer: 0.25, storm: 0.6, irrig: 0.1, power: 0.08, light: 0.05, tele: 0.1, gas: 0.1, other: 0.1 };
   const AR = { water: 'مياه', sewer: 'صرف صحي', storm: 'سيول', irrig: 'ري', power: 'كهرباء', light: 'إنارة', tele: 'اتصالات', gas: 'غاز', other: 'أخرى' };
-  const TAG = { WUNDER: 'مياه تحت صرف', VGAP: 'فاصل رأسي قليل', XNOLV: 'تقاطع من غير مناسيب', XCABLE: 'كيبل بيقاطع خط', XANG: 'زاوية تقاطع', PAR: 'خطين قريبين', HYDPNL: 'حنفية جنب لوحة', PNLFRONT: 'قدام اللوحة', STRUCT: 'عنصرين فوق بعض', ONLINE: 'عنصر فوق خط', KERB: 'على البلدورة', LAND: 'في اللاندسكيب', BLD: 'جوه مبنى', LBLD: 'خط جوه مبنى', DRIFT: 'بعيد عن التصميم', COVER: 'غطا الماسورة', HYDKERB: 'حنفية بعيدة عن الطريق', HYDBLD: 'حنفية قريبة من مبنى' };
+  const TAG = { WUNDER: 'مياه تحت صرف', VGAP: 'فاصل رأسي قليل', XNOLV: 'تقاطع من غير مناسيب', XCABLE: 'كيبل بيقاطع خط', XANG: 'زاوية تقاطع', PAR: 'خطين قريبين', HYDPNL: 'حنفية جنب لوحة', PNLFRONT: 'قدام اللوحة', STRUCT: 'عنصرين فوق بعض', ONLINE: 'عنصر فوق خط', KERB: 'على البلدورة', LAND: 'في اللاندسكيب', BLD: 'جوه مبنى', LBLD: 'خط جوه مبنى', DRIFT: 'بعيد عن التصميم', COVER: 'غطا الماسورة', HYDKERB: 'حنفية بعيدة عن الطريق', HYDBLD: 'حنفية قريبة من مبنى', GLDIFF: 'منسوب أرض مختلف', BADLV: 'مناسيب مش منطقية' };
   const hex = c => '#' + c.toString(16).padStart(6, '0');
   const num = v => { if (v == null || v === '') return null; const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : null; };
   const pick = (p, re) => { const k = Object.keys(p || {}).find(x => re.test(x)); return k ? num(p[k]) : null; };
