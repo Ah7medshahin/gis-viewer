@@ -99,9 +99,9 @@
           // implausible levels (zero, typos, another datum) are not used
           if (o.si != null && gs != null && (o.si > gs + 0.5 || o.si < gs - 20)) { o.si = o.ei = null; o.badLv = true; } if (o.ei != null && ge != null && (o.ei > ge + 0.5 || o.ei < ge - 20)) { o.si = o.ei = null; o.badLv = true; }
           LN.push(o); }); }); });
-    // the list holds clashes only — no data-quality notes, design advice or checks that are not a conflict between two things
+    // clashes in one list; data-quality notes, design checks and advice in a separate list
     const NOTCLASH = new Set(['XNOLV', 'BADLV', 'GLDIFF', 'COVER', 'DRIFT', 'HYDKERB', 'XANG', 'XCABLE', 'XOK']);
-    const out = []; const add = (sev, code, msg, ll, a, b) => NOTCLASH.has(code) ? 0 : out.push({ sev, code, msg, ll: toLL(ll), a: a ? fid(a.l, a.f) : '', b: b ? fid(b.l, b.f) : '', key: code + '|' + (a ? fid(a.l, a.f) : '') + '|' + (b ? fid(b.l, b.f) : '') + '|' + Math.round(ll[0]) + ',' + Math.round(ll[1]) });
+    const out = [], notes = []; const add = (sev, code, msg, ll, a, b) => (NOTCLASH.has(code) ? notes : out).push({ sev, code, msg, ll: toLL(ll), a: a ? fid(a.l, a.f) : '', b: b ? fid(b.l, b.f) : '', key: code + '|' + (a ? fid(a.l, a.f) : '') + '|' + (b ? fid(b.l, b.f) : '') + '|' + Math.round(ll[0]) + ',' + Math.round(ll[1]) });
     // segment grid of network lines
     const SG = new Grid(10); LN.forEach((o, oi) => { for (let i = 1; i < o.c.length; i++) SG.add(o.c[i - 1][0], o.c[i - 1][1], o.c[i][0], o.c[i][1], [oi, i]); });
     const glAt = (o, i, t) => { if (o.sg == null) return null; const e = o.eg != null ? o.eg : o.sg; if (!o.L) return o.sg; const s = (o.cum[i - 1] + t * (o.cum[i] - o.cum[i - 1])) / o.L; return o.sg + (e - o.sg) * s; };
@@ -126,8 +126,9 @@
             }
           else add('warn', 'XNOLV', 'تقاطع ' + nm(W) + ' مع ' + nm(S) + ' ومفيش مناسيب — اتأكد إن المية فوق بـ ' + C.p.vert + ' م على الأقل', P, W, S); }
         else if (ia != null && ib != null && !A.cable && !B.cable) { const top = ia > ib ? A : B, bot = top === A ? B : A; const it = Math.max(ia, ib), ibt = Math.min(ia, ib); const gap = it - (ibt + (bot.od || 0)); const gT = top === A ? glAt(A, i, r[0]) : glAt(B, j, r[1]), gB = bot === A ? glAt(A, i, r[0]) : glAt(B, j, r[1]); if (gT != null && gB != null && Math.abs(gT - gB) > 0.5) add('warn', 'GLDIFF', 'منسوب الأرض عند التقاطع مختلف بين ' + nm(A) + ' و' + nm(B) + ' بـ ' + Math.abs(gT - gB).toFixed(2) + ' م — راجع المرجع (Datum)', P, A, B); if (gap < 0) add('err', 'VGAP', 'تقاطع ' + nm(top) + ' و' + nm(bot) + ' والماسورتين متداخلين ' + (-gap).toFixed(2) + ' م: قاع ' + nm(top) + ' (' + it.toFixed(2) + ') أوطى من راسم ' + nm(bot) + ' (' + (ibt + (bot.od || 0)).toFixed(2) + ')', P, A, B); }
-        if (A.cable || B.cable) { }
+        if (A.cable || B.cable) add('warn', 'XCABLE', 'كيبل ' + nm(A.cable ? A : B) + ' بيقاطع ' + nm(A.cable ? B : A) + ' — محتاج جلبة/حماية (Sleeve) وبلاطات تحذير عند التقاطع', P, A, B);
         else if (!A.cable && !B.cable && ia == null && ib == null && !/water|sewer|storm/.test(pair)) add('warn', 'XNOLV', 'تقاطع ' + nm(A) + ' مع ' + nm(B) + ' من غير مناسيب — راجع المسافة الرأسية', P, A, B);
+        if (ang < C.p.crossAng) add('warn', 'XANG', 'التقاطع بين ' + nm(A) + ' و' + nm(B) + ' بزاوية ' + ang.toFixed(0) + '° — الأفضل يكون قريب من العمودي (≥ ' + C.p.crossAng + '°)', P, A, B);
       }); } });
     // 2) parallel runs closer than the clearance
     const maxC = Math.max(...Object.values(C.clr));
@@ -174,7 +175,8 @@
     const uniq = new Map(); out.forEach(r => { if (!uniq.has(r.key)) uniq.set(r.key, r); }); const R = [...uniq.values()];
     const prev = lastKeys; R.forEach(r => { r.isNew = prev.size > 0 && !prev.has(r.key); }); lastKeys = new Set(R.map(r => r.key));
     R.sort((a, b) => ({ err: 0, warn: 1, info: 2 })[a.sev] - ({ err: 0, warn: 1, info: 2 })[b.sev]);
-    GV.clashLast = { pid, R, at: new Date(), n: { L: LN.length, P: PT.length, Z: ZN.length, K: KB.length } };
+    const un = new Map(); notes.forEach(r => { if (!un.has(r.key)) un.set(r.key, r); }); const N = [...un.values()].filter(r => r.code !== 'XOK');
+    GV.clashLast = { pid, R, N, at: new Date(), n: { L: LN.length, P: PT.length, Z: ZN.length, K: KB.length } };
     draw(R); return GV.clashLast;
   }
   function draw(R) {
@@ -277,19 +279,20 @@
     const pid = active(); if (!pid) return; $('#busy').classList.add('show'); $('#busyText').textContent = 'بفحص التعارضات بين كل اللوحات…';
     setTimeout(() => { try { const r = run(pid); if (r) { const e = r.R.filter(x => x.sev === 'err').length, w = r.R.filter(x => x.sev === 'warn').length, nw = r.R.filter(x => x.isNew && x.sev !== 'info').length; GV.toast((fromAuto ? '🏗 فحص تلقائي: ' : '') + '⛔ ' + e + ' تعارض · ⚠️ ' + w + ' تنبيه' + (nw ? ' — منهم ' + nw + ' جديد' : ''), 6000); showRes(); } } finally { $('#busy').classList.remove('show'); } }, 30);
   }
-  let filt = 'all';
+  let filt = 'all', tab = 'clash';
   function showRes() {
     const box = $('#clashRes'); if (!box) return; box.textContent = ''; const q = GV.clashLast; if (!q || q.pid !== active()) return;
-    const e = q.R.filter(x => x.sev === 'err'), w = q.R.filter(x => x.sev === 'warn'), inf = q.R.filter(x => x.sev === 'info');
-    box.appendChild(el('div', 'step', '')); const h = box.lastChild; h.appendChild(el('b', null, 'النتيجة: ⛔ ' + e.length + ' تعارض · ⚠️ ' + w.length + ' تنبيه · ✓ ' + inf.length + ' سليم'));
-    h.appendChild(el('div', 'muted small', 'اتفحص ' + q.n.L + ' خط · ' + q.n.P + ' عنصر · ' + q.n.Z + ' حدود (لاندسكيب/مباني) · ' + q.n.K + ' خط بلدورة'));
-    const fb = el('div', 'qc-filt'); [['all', 'الكل'], ['new', '🆕 الجديد بس'], ['err', '⛔ التعارضات'], ['warn', '⚠️ التنبيهات'], ['info', '✓ السليم']].forEach(([k, t]) => { const c = el('button', 'chip' + (filt === k ? ' on' : ''), t); c.onclick = () => { filt = k; showRes(); }; fb.appendChild(c); });
-    const xl = el('button', 'chip', '⬇️ Excel'); xl.onclick = async () => { const rows = [['الحالة', 'النوع', 'الوصف', 'العنصر الأول', 'العنصر التاني', 'جديد؟', 'Lon', 'Lat']].concat(q.R.map(r => [r.sev === 'err' ? 'تعارض' : r.sev === 'warn' ? 'تنبيه' : 'سليم', r.code, r.msg, r.a, r.b, r.isNew ? 'جديد' : '', +r.ll[0].toFixed(7), +r.ll[1].toFixed(7)])); await GV.saveFile('تعارضات_' + ((PJ().find(p => p.id === q.pid) || {}).name || 'project') + '.xlsx', await GV.xlsx([{ name: 'التعارضات', rows }])); };
+    const N = q.N || []; const LIST = tab === 'notes' ? N : q.R.filter(x => x.sev !== 'info');
+    box.appendChild(el('div', 'step', '')); const h = box.lastChild;
+    const tabs = el('div', 'clash-tabs'); [['clash', '⛔ التعارضات (' + q.R.filter(x => x.sev !== 'info').length + ')'], ['notes', '🛠 مشاكل الداتا والتصميم (' + N.length + ')']].forEach(([k, t]) => { const c = el('button', 'clash-tab' + (tab === k ? ' on' : ''), t); c.onclick = () => { tab = k; filt = 'all'; draw(tab === 'notes' ? N : q.R); showRes(); }; tabs.appendChild(c); }); h.appendChild(tabs);
+    h.appendChild(el('div', 'muted small', tab === 'notes' ? 'حاجات مش تعارض بين شبكتين بس محتاجة مراجعة: تقاطع من غير مناسيب، مناسيب مش منطقية، منسوب أرض مختلف بين شبكتين، أقل غطا، شوب/أزبلت بعيد عن التصميم، حنفية بعيدة عن الطريق، زاوية التقاطع، جلبة الكيبل.' : 'اتفحص ' + q.n.L + ' خط · ' + q.n.P + ' عنصر · ' + q.n.Z + ' حدود (لاندسكيب/مباني) · ' + q.n.K + ' خط بلدورة'));
+    const fb = el('div', 'qc-filt'); [['all', 'الكل'], ['new', '🆕 الجديد بس']].forEach(([k, t]) => { const c = el('button', 'chip' + (filt === k ? ' on' : ''), t); c.onclick = () => { filt = k; showRes(); }; fb.appendChild(c); });
+    const xl = el('button', 'chip', '⬇️ Excel'); xl.onclick = async () => { const rw = L => [['الحالة', 'النوع', 'الوصف', 'العنصر الأول', 'العنصر التاني', 'جديد؟', 'Lon', 'Lat']].concat(L.map(r => [r.sev === 'err' ? 'تعارض' : 'تنبيه', r.code, r.msg, r.a, r.b, r.isNew ? 'جديد' : '', +r.ll[0].toFixed(7), +r.ll[1].toFixed(7)])); await GV.saveFile('تعارضات_' + ((PJ().find(p => p.id === q.pid) || {}).name || '') + '_' + new Date().toISOString().slice(0, 10) + '.xlsx', await GV.xlsx([{ name: 'التعارضات', rows: rw(q.R.filter(x => x.sev !== 'info')) }, { name: 'مشاكل الداتا والتصميم', rows: rw(N) }])); };
     fb.appendChild(xl); h.appendChild(fb);
-    const sel = q.R.filter(r => filt === 'all' ? r.sev !== 'info' : filt === 'new' ? r.isNew && r.sev !== 'info' : r.sev === filt);
-    const lst = el('div', 'clash-list'); sel.slice(0, 400).forEach(r => { const it = el('div', 'clash-it ' + r.sev); it.append(el('span', null, (r.sev === 'err' ? '⛔ ' : r.sev === 'warn' ? '⚠️ ' : '✓ ') + (r.isNew ? '🆕 ' : '') + r.msg), el('small', 'muted', r.a + (r.b ? ' ↔ ' + r.b : '')));
+    const sel = LIST.filter(r => filt === 'new' ? r.isNew : true);
+    const lst = el('div', 'clash-list'); sel.slice(0, 400).forEach(r => { const it = el('div', 'clash-it ' + r.sev); it.append(el('span', null, (tab === 'notes' ? '🛠 ' : r.sev === 'err' ? '⛔ ' : '⚠️ ') + (r.isNew ? '🆕 ' : '') + r.msg), el('small', 'muted', r.a + (r.b ? ' ↔ ' + r.b : '')));
       it.onclick = () => { GV.map.setView([r.ll[1], r.ll[0]], Math.max(GV.map.getZoom(), 19)); sh.classList.add('min'); setTimeout(() => sh.classList.remove('min'), 2500); }; lst.appendChild(it); });
-    if (!sel.length) lst.appendChild(el('p', 'muted', filt === 'new' ? 'مفيش حاجة جديدة من آخر فحص 👍' : 'مفيش 👍'));
+    if (!sel.length) lst.appendChild(el('p', 'muted', tab === 'notes' ? 'مفيش مشاكل في الداتا 👍' : filt === 'new' ? 'مفيش تعارضات جديدة من آخر فحص 👍' : 'مفيش تعارضات 👍'));
     if (sel.length > 400) lst.appendChild(el('p', 'muted small', '…و' + (sel.length - 400) + ' كمان — نزّل الإكسيل'));
     box.appendChild(lst);
   }
@@ -301,7 +304,7 @@
     if (!sig) { sig = s; return; } if (s !== sig) { sig = s; clearTimeout(tmr); tmr = setTimeout(() => go(true), 1500); } }, 3000);
   // tools tile + styles
   { const t = [...document.querySelectorAll('#toolsSheet .tool b')].find(b => b.textContent === 'إضافة سيرفيس'); if (t) { const bt = el('button', 'tool'); bt.innerHTML = '<span>🏗</span><b>المشروع وفحص التعارضات</b><small>كل الشبكات واللوحات · تقاطعات · مسافات · بلدورة · لاندسكيب</small>'; bt.onclick = render; t.parentNode.parentNode.insertBefore(bt, t.parentNode); } }
-  const css = document.createElement('style'); css.textContent = '.clash-row{display:grid;grid-template-columns:auto 1fr 130px 120px;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}.clash-row select{min-width:0}.clash-list{max-height:420px;overflow:auto}.clash-it{padding:8px 10px;border-radius:10px;margin:4px 0;background:var(--bg);cursor:pointer;display:flex;flex-direction:column;gap:2px;border-inline-start:4px solid #999}.clash-it.err{border-color:#e53935}.clash-it.warn{border-color:#fb8c00}.clash-it.info{border-color:#43a047}#clashSheet.min .sh-body{display:none}.clash-grp{border:1px solid var(--line);border-radius:10px;margin:6px 0;padding:0 8px}.clash-grp>summary{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 0;cursor:pointer}.clash-grp>summary b{flex:1}.clash-grp>summary select{max-width:130px}.clash-cfg input.chg{outline:2px solid #fb8c00}.clash-note{display:flex;flex-direction:column;gap:4px;padding:6px 8px;margin:4px 0;border-radius:8px;background:var(--bg)}';
+  const css = document.createElement('style'); css.textContent = '.clash-row{display:grid;grid-template-columns:auto 1fr 130px 120px;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}.clash-row select{min-width:0}.clash-list{max-height:420px;overflow:auto}.clash-it{padding:8px 10px;border-radius:10px;margin:4px 0;background:var(--bg);cursor:pointer;display:flex;flex-direction:column;gap:2px;border-inline-start:4px solid #999}.clash-it.err{border-color:#e53935}.clash-it.warn{border-color:#fb8c00}.clash-it.info{border-color:#43a047}#clashSheet.min .sh-body{display:none}.clash-tabs{display:flex;gap:6px;margin-bottom:6px}.clash-tab{flex:1;padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:600}.clash-tab.on{background:var(--accent);color:#fff;border-color:var(--accent)}.clash-grp{border:1px solid var(--line);border-radius:10px;margin:6px 0;padding:0 8px}.clash-grp>summary{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 0;cursor:pointer}.clash-grp>summary b{flex:1}.clash-grp>summary select{max-width:130px}.clash-cfg input.chg{outline:2px solid #fb8c00}.clash-note{display:flex;flex-direction:column;gap:4px;padding:6px 8px;margin:4px 0;border-radius:8px;background:var(--bg)}';
   document.head.appendChild(css);
   GV.discOf = discOf; GV.discStrong = discStrong; GV.DISC = DISC; GV.clashType = typeOf;
 })();
