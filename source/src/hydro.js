@@ -115,6 +115,36 @@
     return { N, P, S, src, H0, it, err, noZ, kind: 'water', unreached: P.length - Pr.length, nodes };
   }
 
+  /* ---------- how the network runs: where it starts, the main line, where it ends ---------- */
+  const flowCoords = (R, p) => { const rev = R.kind === 'sewer' ? p.flip : p.Q < 0; return rev ? p.c.slice().reverse() : p.c; };
+  function story(R) { const P = R.P.filter(p => p.n1 !== p.n2);
+    if (R.kind === 'sewer') { const outN = new Map(); P.forEach(p => { if (!P.some(x => x.up === p.dn)) outN.set(p.dn, (outN.get(p.dn) || 0) + (p.qd || 0)); });
+      const outs = [...outN.entries()].sort((a, b) => b[1] - a[1]); const main = outs[0] && outs[0][0]; const heads = new Set(); P.forEach(p => { if (!P.some(x => x.dn === p.up)) heads.add(p.up); });
+      const trunk = []; let nd = main; const seen = new Set(); while (nd) { const ins = P.filter(x => x.dn === nd && !seen.has(x)); if (!ins.length) break; const b = ins.reduce((a, x) => (x.qa || 0) > (a.qa || 0) ? x : a); seen.add(b); trunk.unshift(b); nd = b.up; }
+      R.story = { trunk, heads: [...heads], outs: outs.map(([n, q]) => ({ n, q })), mainOut: main, start: trunk.length ? trunk[0].up : null }; }
+    else { const trunk = []; let nd = R.src; const seen = new Set(); while (nd) { const outs = P.filter(p => !seen.has(p) && ((p.n1 === nd && p.Q > 0) || (p.n2 === nd && p.Q < 0))); if (!outs.length) break; const b = outs.reduce((a, x) => Math.abs(x.Q) > Math.abs(a.Q) ? x : a); seen.add(b); trunk.push(b); nd = b.Q > 0 ? b.n2 : b.n1; }
+      const ns = R.nodes.filter(n => n.links.length && n.pr != null); const weak = ns.reduce((a, n) => !a || n.pr < a.pr ? n : a, null); const ends = ns.filter(n => n.links.length === 1 && n !== R.src);
+      R.story = { trunk, weak, ends, start: R.src, mainOut: trunk.length ? (trunk[trunk.length - 1].Q > 0 ? trunk[trunk.length - 1].n2 : trunk[trunk.length - 1].n1) : null }; }
+    return R.story; }
+  function narrative(R) { const S = R.story, T = S.trunk; const Lt = T.reduce((a, p) => a + (p.L2 || p.L), 0); const ds = [...new Set(T.map(p => p.D ? Math.round(p.D * 1000) : null).filter(Boolean))]; const dTxt = ds.length ? 'Ø' + Math.min(...ds) + (ds.length > 1 ? ' لحد Ø' + Math.max(...ds) : '') : '';
+    if (R.kind === 'sewer') { const last = T[T.length - 1]; return [
+      ['🟢 بتبدأ منين', 'الشبكة ليها ' + S.heads.length + ' نقطة بداية (أطراف الخطوط اللي مفيش حاجة بتصب فيها). أبعد بداية للخط الرئيسي عند أول خط فيه: ' + (T[0] ? T[0].id : '—') + '.'],
+      ['➡️ بتمشي إزاي', 'الميه بتنزل بالجاذبية من المنسوب العالي للواطي. كل فرع بيصب في اللي أكبر منه، والتصرف بيكبر كل ما ننزل. الخط الرئيسي طوله ' + Math.round(Lt) + ' م من ' + T.length + ' خط' + (dTxt ? '، أقطاره ' + dTxt : '') + '.'],
+      ['🏁 بتنتهي فين', 'الشبكة ليها ' + S.outs.length + ' مخرج. المخرج الرئيسي بيستقبل ' + fmt(S.outs[0] && S.outs[0].q, 1) + ' لتر/ث وقت الذروة' + (last ? ' — آخر خط قبله ' + last.id + ' (d/D ' + fmt(last.dD) + '، سرعة ' + fmt(last.v) + ' م/ث)' : '') + '.' + (S.outs.length > 1 ? ' المخارج التانية ممكن تكون نهايات شبكة فعلاً أو خطوط مش متوصلة — راجعها.' : '')]]; }
+    const w = S.weak; return [
+      ['🚰 بتبدأ منين', 'نقطة التغذية بضغط ' + fmt(R.S.srcP, 1) + ' بار، وبتدخل الشبكة ' + fmt(Math.abs(T[0] ? T[0].Qls : 0), 1) + ' لتر/ث وقت الذروة.'],
+      ['➡️ بتمشي إزاي', 'الميه بتتوزع بالضغط على كل الخطوط، والخط الرئيسي (اللي ماشي فيه أكبر تصرف) طوله ' + Math.round(Lt) + ' م' + (dTxt ? ' بأقطار ' + dTxt : '') + '. كل ما نبعد عن المصدر الضغط بيقل بسبب الاحتكاك والطلوع.'],
+      ['🏁 بتنتهي فين', 'الشبكة فيها ' + S.ends.length + ' نهاية مقفولة. أضعف ضغط ' + fmt(w && w.pr, 1) + ' م (' + fmt(w && w.pr / 10.197, 2) + ' بار) — النقطة دي متعلّمة على الخريطة بـ ⚠️.']]; }
+  let tourT = null, tourMk = null;
+  function mapTour(R, btn) { const L = window.L, map = GV.map, T = R.story.trunk; if (tourT) { stopTour(btn); return; } if (!T.length) return; btn.textContent = '⏹ وقّف'; let i = 0;
+    const step = () => { if (i >= T.length) { stopTour(btn); GV.toast('🏁 وصلنا ' + (R.kind === 'sewer' ? 'للمخرج' : 'لآخر الخط الرئيسي'), 4000); return; } const p = T[i]; const c = flowCoords(R, p); const ll = c.map(q => [q[1], q[0]]); map.flyToBounds(L.latLngBounds(ll).pad(2.5), { maxZoom: 19, duration: 0.8 });
+      if (!tourMk) tourMk = L.marker(ll[0], { icon: L.divIcon({ className: 'hy-run', html: '<i></i>', iconSize: [18, 18] }), interactive: false }).addTo(grp);
+      tourMk.bindTooltip('<b>' + (i + 1) + '/' + T.length + ' · ' + esc(p.id) + '</b><br>' + tip(R, p).split('<br>').slice(1).join('<br>'), { permanent: true, direction: 'top', className: 'hy-tip', offset: [0, -10] }).openTooltip();
+      const t0 = performance.now(), dur = Math.max(1600, Math.min(5000, (p.L2 || p.L) * 25)); const segL = []; let tot = 0; for (let k = 1; k < ll.length; k++) { const d = map.distance(ll[k - 1], ll[k]); segL.push(d); tot += d; }
+      const anim = () => { if (!tourT) return; const k = Math.min(1, (performance.now() - t0) / dur); let s = k * tot, j = 0; while (j < segL.length - 1 && s > segL[j]) { s -= segL[j]; j++; } const a = ll[j], b = ll[j + 1] || a, f = segL[j] ? s / segL[j] : 0; tourMk.setLatLng([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); if (k < 1) tourT = requestAnimationFrame(anim); else { i++; tourT = setTimeout(step, 250); } }; tourT = requestAnimationFrame(anim); };
+    tourT = 1; step(); }
+  function stopTour(btn) { if (tourT) { cancelAnimationFrame(tourT); clearTimeout(tourT); } tourT = null; if (tourMk) { tourMk.remove(); tourMk = null; } if (btn) btn.textContent = '▶ امشي مع السريان على الخريطة'; }
+
   /* ---------- results on the map ---------- */
   let grp = null, legend = null; const COLS = { ok: '#22c55e', warn: '#f59e0b', err: '#ef4444' };
   const pcol = (v, a, b) => v == null ? '#64748b' : v < a ? '#ef4444' : v > b ? '#a855f7' : '#22c55e';
@@ -124,11 +154,16 @@
       ln.bindTooltip(tip(R, p), { sticky: true, direction: 'top', className: 'hy-tip' }); ln.on('click', () => showPipe(R, p));
       // flow arrow at the middle
       const a = p.c[Math.floor((p.c.length - 1) / 2)], b = p.c[Math.floor((p.c.length - 1) / 2) + 1] || p.c[p.c.length - 1]; let ang = Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI; if (R.kind === 'sewer' ? p.flip : p.Q < 0) ang += 180;
-      L.marker([(a[1] + b[1]) / 2, (a[0] + b[0]) / 2], { interactive: false, icon: L.divIcon({ className: 'hy-arr', html: '<i style="transform:rotate(' + ang + 'deg);color:' + col + '">▲</i>', iconSize: [14, 14] }) }).addTo(grp); });
+      L.marker([(a[1] + b[1]) / 2, (a[0] + b[0]) / 2], { interactive: false, icon: L.divIcon({ className: 'hy-arr', html: '<i style="transform:rotate(' + ang + 'deg);color:' + col + '">▲</i>', iconSize: [14, 14] }) }).addTo(grp);
+      const v = p.v || 0; L.polyline(flowCoords(R, p).map(q => [q[1], q[0]]), { color: '#ffffff', weight: Math.max(1.5, w / 3), opacity: 0.85, dashArray: '2 14', lineCap: 'round', interactive: false, className: 'hy-flow ' + (v > 1.5 ? 'f3' : v > 0.6 ? 'f2' : 'f1') }).addTo(grp); });
+    const S = R.story || story(R); if (S.trunk.length) { L.polyline([].concat(...S.trunk.map(p => flowCoords(R, p).map(q => [q[1], q[0]]))), { color: '#38bdf8', weight: 14, opacity: 0.22, interactive: false, className: 'hy-trunk' }).addTo(grp); }
+    const pin = (nd, ic, t, cls) => nd && L.marker([nd.ll[1], nd.ll[0]], { icon: L.divIcon({ className: 'hy-pin ' + cls, html: '<span>' + ic + '</span><b>' + t + '</b>', iconSize: null }), zIndexOffset: 1000 }).addTo(grp);
+    if (R.kind === 'sewer') { pin(S.start, '🟢', 'بداية الخط الرئيسي', 'st'); S.outs.slice(0, 5).forEach((o, k) => pin(o.n, '🏁', (k ? 'مخرج ' + (k + 1) : 'المخرج الرئيسي') + ' · ' + fmt(o.q, 1) + ' ل/ث', k ? 'en2' : 'en')); }
+    else { pin(R.src, '🚰', 'المصدر · ' + fmt(R.S.srcP, 1) + ' بار', 'st'); if (S.weak) pin(S.weak, '⚠️', 'أضعف ضغط · ' + fmt(S.weak.pr, 1) + ' م', 'en'); if (S.mainOut) pin(S.mainOut, '🏁', 'آخر الخط الرئيسي', 'en2'); }
     if (R.kind === 'water') { R.nodes.filter(n => n.links.length && n.pr != null).forEach(n => { L.circleMarker([n.ll[1], n.ll[0]], { radius: n === R.src ? 9 : 5, color: '#0b1220', weight: 1.5, fillColor: n === R.src ? '#38bdf8' : pcol(n.pr, R.S.pmin, R.S.pmax), fillOpacity: 1 }).addTo(grp).bindTooltip((n === R.src ? '🚰 المصدر — ' : '') + 'ضغط ' + fmt(n.pr, 1) + ' م (' + fmt(n.pr / 10.197, 2) + ' بار)<br>منسوب ' + fmt(n.z) + (n.zsrc ? '' : ' (مش معروف)') + '<br>طلب ' + fmt(n.dem, 2) + ' ل/ث', { direction: 'top' }); }); }
     legend = el('div', 'hy-leg'); legend.innerHTML = '<b>' + (R.kind === 'sewer' ? '💧 تحليل الصرف' : '🚰 تحليل المياه') + '</b><span><i style="background:#22c55e"></i>سليم</span><span><i style="background:#f59e0b"></i>تنبيه</span><span><i style="background:#ef4444"></i>مشكلة</span>' + (R.kind === 'water' ? '<span><i style="background:#a855f7"></i>ضغط عالي</span>' : '') + '<span>▲ اتجاه السريان</span>';
     const x = el('button', null, '✕'); x.onclick = clear; legend.appendChild(x); document.body.appendChild(legend); }
-  function clear() { if (grp) { GV.map.removeLayer(grp); grp = null; } if (legend) { legend.remove(); legend = null; } }
+  function clear() { stopTour(); if (grp) { GV.map.removeLayer(grp); grp = null; } if (legend) { legend.remove(); legend = null; } }
   function tip(R, p) { return R.kind === 'sewer' ? '<b>' + esc(p.id) + '</b> · Ø' + fmt((p.D || 0) * 1000, 0) + '<br>تصرف ' + fmt(p.qd, 2) + ' ل/ث · سعة ' + fmt(p.Qf, 1) + ' ل/ث<br>d/D ' + fmt(p.dD) + ' · سرعة ' + fmt(p.v) + ' م/ث' + (p.iss.length ? '<br>⚠ ' + p.iss.map(x => x[1]).join(' · ') : '')
     : '<b>' + esc(p.id) + '</b> · Ø' + fmt((p.D || 0) * 1000, 0) + '<br>تصرف ' + fmt(Math.abs(p.Qls || 0), 2) + ' ل/ث · سرعة ' + fmt(p.v) + ' م/ث<br>فقد ' + fmt(p.hlkm, 1) + ' م/كم' + (p.iss.length ? '<br>⚠ ' + p.iss.map(x => x[1]).join(' · ') : ''); }
   function showPipe(R, p) { GV.openSheet('#hySheet'); const box = $('#hyPipe'); if (!box) return; box.innerHTML = '<b>' + esc(p.id) + '</b> — ' + esc(p.l.name) + '<br>' + tip(R, p) + (R.kind === 'sewer' ? '<br>ميل ' + fmt((p.S || 0) * 100) + '% · سعة السرعة وهو مليان ' + fmt(p.Vf) + ' م/ث · معامل الذروة ' + fmt(p.PF) + ' · الاتجاه ' + p.dirSrc : '<br>C = ' + p.Cv); box.scrollIntoView({ block: 'nearest' }); }
@@ -176,7 +211,7 @@
     s2.appendChild(g); b.appendChild(s2);
     // 3) run
     const go = el('button', 'open-btn', '▶ حلّل الشبكة'); go.disabled = !ls.length; b.appendChild(go); const out = el('div'); b.appendChild(out);
-    go.onclick = () => { $('#busy').classList.add('show'); $('#busyText').textContent = 'بحلل الشبكة…'; setTimeout(() => { let R; try { const pts = GV.sources.flatMap(s => s.layers).filter(l => l.features.some(f => f.wgs && f.wgs.geometry && f.wgs.geometry.type === 'Point') && discOf(l.name) === K); R = K === 'sewer' ? sewer(ls, S) : water(ls, S, pts); } catch (e) { console.error(e); GV.showMsg('حصلت مشكلة في التحليل: ' + e.message); } finally { $('#busy').classList.remove('show'); } if (!R) return; R.byF = new Map(R.P.map(p => [p.f, p])); GV.hydroLast = R; draw(R); results(out, R); }, 30); };
+    go.onclick = () => { $('#busy').classList.add('show'); $('#busyText').textContent = 'بحلل الشبكة…'; setTimeout(() => { let R; try { const pts = GV.sources.flatMap(s => s.layers).filter(l => l.features.some(f => f.wgs && f.wgs.geometry && f.wgs.geometry.type === 'Point') && discOf(l.name) === K); R = K === 'sewer' ? sewer(ls, S) : water(ls, S, pts); } catch (e) { console.error(e); GV.showMsg('حصلت مشكلة في التحليل: ' + e.message); } finally { $('#busy').classList.remove('show'); } if (!R) return; R.byF = new Map(R.P.map(p => [p.f, p])); story(R); GV.hydroLast = R; stopTour(); draw(R); results(out, R); }, 30); };
     if (GV.hydroLast && GV.hydroLast.kind === K) results(out, GV.hydroLast);
     GV.openSheet('#hySheet'); }
   function results(out, R) { out.textContent = ''; const P = R.P; const c = { ok: 0, warn: 0, err: 0 }; P.forEach(p => c[p.st || 'ok']++);
@@ -188,6 +223,13 @@
     const notes = []; if (R.kind === 'sewer') { const noL = P.filter(p => p.S == null).length; if (noL) notes.push('⚠️ ' + noL + ' خط مفيهوش مناسيب قاع — اتحسبلهم التصرف بس من غير سعة.'); const noD = P.filter(p => !p.D).length; if (noD) notes.push('⚠️ ' + noD + ' خط مفيهوش قطر.'); }
     else { if (R.noZ) notes.push('⚠️ ' + R.noZ + ' نقطة ملهاش منسوب أرض (اتحسبت صفر) — افتح طبقة النقط أو سطح الأرض عشان الضغوط تبقى صح.'); if (R.unreached) notes.push('⛔ ' + R.unreached + ' خط مش متوصل بالمصدر.'); if (R.err > 1e-4) notes.push('⚠️ الحل مقربش كويس (خطأ ' + R.err.toExponential(1) + ') — راجع التوصيل والأقطار.'); }
     notes.forEach(t => out.appendChild(el('div', 'note', t)));
+    const st = R.story || story(R); const nv = el('div', 'hy-story'); nv.appendChild(el('b', 'sty-h', '📖 الشبكة ماشية إزاي'));
+    narrative(R).forEach(([h, t]) => { const r = el('div', 'hy-st'); r.append(el('b', null, h), el('span', null, t)); nv.appendChild(r); });
+    const tr = el('div', 'mp-btns'); const mt = el('button', 'chip done', '▶ امشي مع السريان على الخريطة'); mt.onclick = () => { sh.classList.remove('open'); mapTour(R, mt); }; tr.appendChild(mt);
+    const t3 = el('button', 'chip', '🧊 رحلة السريان ثلاثي'); t3.onclick = () => { stopTour(); sh.classList.remove('open'); GV.open3D && GV.open3D(GV.sources.flatMap(s => s.layers).filter(l => l.features.length), { trunk: st.trunk.map(p => p.f), trunkRev: st.trunk.map(p => R.kind === 'sewer' ? false : p.Q < 0) }); }; tr.appendChild(t3);
+    const lst = el('details', 'hy-tr'); lst.appendChild(el('summary', null, 'خطوات الخط الرئيسي (' + st.trunk.length + ' خط) من البداية للنهاية'));
+    st.trunk.forEach((p, k) => { const b = el('button', 'hy-row'); b.innerHTML = '<b>' + (k + 1) + '. ' + esc(p.id) + '</b><small>Ø' + fmt((p.D || 0) * 1000, 0) + ' · ' + (R.kind === 'sewer' ? 'تصرف ' + fmt(p.qd, 1) + ' ل/ث · d/D ' + fmt(p.dD) + ' · ' + fmt(p.v) + ' م/ث' : 'تصرف ' + fmt(Math.abs(p.Qls), 1) + ' ل/ث · ' + fmt(p.v) + ' م/ث · ضغط ' + fmt((p.Q > 0 ? p.n2 : p.n1).pr, 1) + ' م') + '</small>'; b.onclick = () => { GV.map.fitBounds(window.L.latLngBounds(p.c.map(q => [q[1], q[0]])).pad(2)); showPipe(R, p); }; lst.appendChild(b); });
+    nv.append(tr, lst); out.appendChild(nv);
     const pipeBox = el('div', 'hy-pipe'); pipeBox.id = 'hyPipe'; out.appendChild(pipeBox);
     const bad = P.filter(p => p.st !== 'ok').sort((a, b) => (a.st === 'err' ? 0 : 1) - (b.st === 'err' ? 0 : 1)); out.appendChild(el('b', 'sty-h', 'الخطوط اللي فيها ملاحظات (' + bad.length + ')'));
     const tb = el('div', 'hy-list'); bad.slice(0, 300).forEach(p => { const r = el('button', 'hy-row ' + p.st); r.innerHTML = '<b>' + esc(p.id) + '</b><small>Ø' + fmt((p.D || 0) * 1000, 0) + ' · ' + p.iss.map(x => x[1]).join(' · ') + '</small>'; r.onclick = () => { const ll = p.c.map(q => [q[1], q[0]]); GV.map.fitBounds(window.L.latLngBounds(ll).pad(1.5)); showPipe(R, p); }; tb.appendChild(r); }); out.appendChild(tb);
@@ -209,6 +251,10 @@
     + '.hy-list{display:flex;flex-direction:column;gap:4px;max-height:320px;overflow:auto;margin:6px 0}.hy-row{display:flex;flex-direction:column;align-items:flex-start;text-align:start;padding:7px 10px;border-radius:9px;border:1px solid var(--line);border-inline-start:4px solid #f59e0b;background:var(--bg)}.hy-row.err{border-inline-start-color:#ef4444}.hy-row small{color:var(--muted);font-size:11.5px}'
     + '.hy-pipe:not(:empty){padding:10px;border-radius:10px;background:var(--bg);border:1px solid var(--accent);line-height:1.7;font-size:13px;margin:8px 0}'
     + '.hy-leg{position:fixed;left:64px;bottom:calc(96px + var(--sb));z-index:880;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 12px;border-radius:14px;background:var(--card);box-shadow:0 6px 20px rgba(0,0,0,.3);font-size:12.5px;max-width:calc(100vw - 80px)}.hy-leg i{display:inline-block;width:12px;height:4px;border-radius:2px;margin-inline-end:4px;vertical-align:middle}.hy-leg button{width:24px;height:24px;border-radius:50%;background:var(--bg)}'
+    + '@keyframes hyf{to{stroke-dashoffset:-32}}.hy-flow{animation:hyf 1.6s linear infinite}.hy-flow.f2{animation-duration:.9s}.hy-flow.f3{animation-duration:.45s}.hy-trunk{filter:drop-shadow(0 0 6px #38bdf8)}'
+    + '.hy-pin{display:flex!important;align-items:center;gap:4px;white-space:nowrap;background:rgba(9,20,26,.92);color:#fff;border:1.5px solid #22c55e;border-radius:14px;padding:3px 9px 3px 6px;font-size:12px;width:auto!important;height:auto!important;transform-origin:left center;box-shadow:0 4px 12px rgba(0,0,0,.4)}.hy-pin.en{border-color:#ef4444}.hy-pin.en2{border-color:#f59e0b}.hy-pin span{font-size:15px}'
+    + '.hy-run i{display:block;width:18px;height:18px;border-radius:50%;background:#38bdf8;box-shadow:0 0 0 4px rgba(56,189,248,.35),0 0 16px #38bdf8}'
+    + '.hy-story{margin:10px 0;padding:10px;border-radius:12px;border:1px solid var(--accent);background:var(--bg)}.hy-st{display:flex;flex-direction:column;gap:2px;padding:6px 0;border-bottom:1px solid var(--line);line-height:1.65;font-size:13px}.hy-st:last-of-type{border:0}.hy-tr summary{cursor:pointer;padding:6px 0;color:var(--accent);font-size:13px}.hy-tr .hy-row{border-inline-start-color:#38bdf8;margin:3px 0;width:100%}'
     + '.hy-arr i{display:block;font-size:13px;line-height:14px;text-align:center;font-style:normal;text-shadow:0 0 3px #000}.hy-tip{direction:rtl;text-align:right;line-height:1.6}';
   document.head.appendChild(css);
   GV._hydro = { sewer, water, network };

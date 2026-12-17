@@ -95,11 +95,11 @@
     // pipes: instanced cylinders + joint spheres, grouped by network
     const m4 = new T.Matrix4(), q = new T.Quaternion(), v = new T.Vector3(), sc = new T.Vector3();
     const bySeg = {}; segs.forEach(s => { const k = s.d + (s.est ? '|e' : ''); (bySeg[k] = bySeg[k] || []).push(s); });
-    Object.keys(bySeg).forEach(k => { const d = k.split('|')[0], est = /\|e$/.test(k); const A = bySeg[k]; const M = mat(d, est ? { transparent: true, opacity: 0.45, emissiveIntensity: 0.3 } : d === 'water' ? { transparent: true, opacity: 0.9 } : {}); const im = new T.InstancedMesh(cyl, M, A.length);
+    Object.keys(bySeg).forEach(k => { const d = k.split('|')[0], est = /\|e$/.test(k); const A = bySeg[k]; const M = mat(d, est ? { emissiveIntensity: 0.08, roughness: 0.9 } : {}); if (est) M.color.multiplyScalar(0.55); const im = new T.InstancedMesh(cyl, M, A.length);
       A.forEach((s, i) => { v.subVectors(s.b, s.a); const len = v.length() || 0.001; q.setFromUnitVectors(up, v.clone().normalize()); sc.set(s.r, len, s.r); m4.compose(s.a.clone().add(s.b).multiplyScalar(0.5), q, sc); im.setMatrixAt(i, m4); });
       im.userData = { kind: 'pipe', items: A }; add(d, im); pickables.push(im);
       const J = new T.InstancedMesh(sph, M, A.length); A.forEach((s, i) => { m4.compose(s.b, q.identity(), sc.set(s.r, s.r, s.r)); J.setMatrixAt(i, m4); }); add(d, J); });
-    Object.keys(structs).forEach(k => { const [d, t] = k.split('|'); const A = structs[k]; const geo = t === 'panel' ? box : new T.CylinderGeometry(1, 1, 1, 18); const M = mat(d); if (t === 'hydrant') { M.color.set(0xff1744); M.emissive.set(0xff1744); } if (t === 'manhole') { M.transparent = true; M.opacity = 0.55; M.emissiveIntensity = 0.25; }
+    Object.keys(structs).forEach(k => { const [d, t] = k.split('|'); const A = structs[k]; const geo = t === 'panel' ? box : new T.CylinderGeometry(1, 1, 1, 18); const M = mat(d); if (t === 'hydrant') { M.color.set(0xff1744); M.emissive.set(0xff1744); } if (t === 'manhole') { M.color.multiplyScalar(0.7); M.emissiveIntensity = 0.12; }
       const im = new T.InstancedMesh(geo, M, A.length); A.forEach((s, i) => { const h = Math.max(0.2, s.y1 - s.y0); m4.compose(new T.Vector3(s.x, s.y0 + h / 2, s.z), q.identity(), new T.Vector3(t === 'panel' ? 0.9 : s.w, h, t === 'panel' ? 0.4 : s.w)); im.setMatrixAt(i, m4); });
       im.userData = { kind: 'struct', items: A }; add(d, im); pickables.push(im); });
     // extent of the networks → the soil block
@@ -206,7 +206,8 @@
     const pr = new T.Mesh(new T.TorusGeometry(0.9, 0.05, 8, 40), new T.MeshBasicMaterial({ color: 0xfde047 })); pr.rotation.x = Math.PI / 2; probe.add(pr);
     const plane = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.035, side: T.DoubleSide, depthWrite: false })); probe.add(plane); const pe = new T.LineSegments(new T.EdgesGeometry(new T.PlaneGeometry(1, 1)), new T.LineBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.55 })); plane.add(pe); B.S.add(probe);
     R.gCur = set.ground;
-    const setG = o => { [B.ground.material, B.outer.material].forEach(m => { const tr = o < 0.97; if (m.transparent !== tr) { m.transparent = tr; m.depthWrite = !tr; m.needsUpdate = true; } m.opacity = o; }); };
+    const setG = o => { B.ground.material.opacity = o; B.outer.material.opacity = Math.min(o, 0.95); };
+    ren.sortObjects = false; B.S.fog = new T.Fog(0x2a1c10, 1e7, 2e7); let below = false;
     const applySet = () => { R.gCur = set.ground; B.flow.visible = set.flow; flowColors(); };
     function flowColors() { const ca = B.flow.geometry.attributes.color; const tc = new T.Color(); B.fl.forEach((o, i) => { const vc = set.flowMode === 'vel' ? velCol(o.P.v) : null; tc.set(vc != null ? vc : (COL[o.P.d] || 0xffffff)); if (vc == null) tc.lerp(new T.Color(0xffffff), 0.45); ca.array[i * 3] = tc.r; ca.array[i * 3 + 1] = tc.g; ca.array[i * 3 + 2] = tc.b; }); ca.needsUpdate = true; }
     applySet();
@@ -231,6 +232,12 @@
     tb(gOut, '❔', 'إزاي؟', () => { help.style.display = ''; });
     tb(gOut, '✕', 'اقفل', close);
     /* ----- player ----- */
+    // the main line of the hydraulic run as one continuous path (start → end, in the flow direction)
+    const TR = (() => { const tf = meta.trunk || (GV.hydroLast && GV.hydroLast.story ? GV.hydroLast.story.trunk.map(p => p.f) : null); if (!tf || !tf.length) return null; const rv = meta.trunkRev || (GV.hydroLast && GV.hydroLast.kind === 'water' ? GV.hydroLast.story.trunk.map(p => p.Q < 0) : []);
+      const segs = []; tf.forEach((f, i) => { const P = B.paths.find(p => p.f === f); if (!P) return; let pts = P.pts, gys = P.gys; if (rv[i]) { pts = pts.slice().reverse(); gys = gys.slice().reverse(); } segs.push({ P, pts, gys }); }); if (!segs.length) return null;
+      const pts = [], gys = []; segs.forEach(sg => { sg.s0 = 0; sg.pts.forEach((q, k) => { if (pts.length && k === 0 && pts[pts.length - 1].distanceTo(q) < 0.5) return; pts.push(q); gys.push(sg.gys[k]); }); });
+      const V = Object.assign({}, segs[0].P, { pts, gys, id: 'الخط الرئيسي', segs }); V.cum = [0]; for (let i = 1; i < pts.length; i++) V.cum.push(V.cum[i - 1] + pts[i].distanceTo(pts[i - 1])); V.L3 = V.cum[V.cum.length - 1]; V.L = V.L3; V.r = Math.max(...segs.map(x => x.P.r)); V.r0 = Math.max(...segs.map(x => x.P.r0));
+      let acc = 0; segs.forEach(sg => { sg.s0 = acc; let l = 0; for (let i = 1; i < sg.pts.length; i++) l += sg.pts[i].distanceTo(sg.pts[i - 1]); acc += l; sg.s1 = acc; }); return V; })();
     const CH = chapters();
     const pp = el('button', 'v3p-main', '▶ شغّل الفيلم'); const pv = el('button', 'v3p-b', '⏮'), nx = el('button', 'v3p-b', '⏭'); const chips = el('div', 'v3p-ch'); const recT = el('label', 'v3p-rec'); const recC = el('input'); recC.type = 'checkbox'; recT.append(recC, el('span', null, '🎥 سجّله فيديو'));
     CH.forEach((c, i) => { const b = el('button', 'v3p-c', (i + 1) + '. ' + c.t); b.onclick = () => gotoCh(i); chips.appendChild(b); c.btn = b; });
@@ -337,6 +344,10 @@
         { t: 'مكان المشروع', run: async () => { R.sel = null; renderAtt(); R.gCur = 1; cam.position.set(C0.x, sz * 3 + 250, C0.z + sz * 0.6 + 60); ctl.target.set(C0.x, 0, C0.z);
             R.tcard = { a: R.title, b: (R.place && set.place ? '📍 ' + R.place + ' · ' : '') + 'الخريطة: ' + (GV.baseName ? GV.baseName() : ''), t: performance.now() }; await fly(new T.Vector3(C0.x, sz * 1.1 + 60, C0.z + sz * 0.9 + 30), new T.Vector3(C0.x, 0, C0.z), 6000); R.tcard = null; } },
         { t: 'الشبكات الموجودة', run: async () => { for (const d of nets) { R.cap = '● ' + depthLine(d); await (nets.indexOf(d) === 0 ? orbit(new T.Vector3(C0.x, 0, C0.z), sz * 0.85 + 20, sz * 0.5 + 12, Math.PI * 0.5, Math.PI * 0.5 + 0.9 / nets.length, 4200) : orbit(new T.Vector3(C0.x, 0, C0.z), sz * 0.85 + 20, sz * 0.5 + 12, Math.PI * 0.5 + 0.9 * nets.indexOf(d) / nets.length, Math.PI * 0.5 + 0.9 * (nets.indexOf(d) + 1) / nets.length, 4200)); } } },
+        ...(TR ? [{ t: 'رحلة السريان', run: async () => { R.sel = null; renderAtt(); groundTo(0.12, 1500); const a = TR.pts[0]; const q = TR.pts[Math.min(3, TR.pts.length - 1)]; const dir = q.clone().sub(a); dir.y = 0; dir.normalize();
+            R.cap = (GV.hydroLast && GV.hydroLast.kind === 'water' ? '🚰 هنا المصدر — الميه بتدخل الشبكة من هنا' : '🟢 هنا بداية الخط الرئيسي — من هنا الميه بتبدأ تنزل'); await fly(a.clone().addScaledVector(dir, -9).add(new T.Vector3(0, 2.5, 0)), a.clone(), 3000); await waitV(1500);
+            startWalk(TR); R.walk.speed = Math.max(3, TR.L3 / 40); while (R.walk && R.walk.s < TR.L3 - 0.3) await waitV(200); endWalk();
+            R.cap = '🏁 ' + (GV.hydroLast && GV.hydroLast.kind === 'water' ? 'آخر الخط الرئيسي' : 'المخرج — هنا الشبكة بتصب') + ' · التصرف ' + (TR.segs[TR.segs.length - 1].P.hyd ? Math.abs(TR.segs[TR.segs.length - 1].P.hyd.qd != null ? TR.segs[TR.segs.length - 1].P.hyd.qd : TR.segs[TR.segs.length - 1].P.hyd.Qls).toFixed(1) + ' ل/ث' : ''); const e = TR.pts[TR.pts.length - 1]; await fly(e.clone().add(new T.Vector3(6, 3, 6)), e.clone(), 2000); await waitV(3000); } }] : []),
         { t: 'تحت الأرض — القطاع', run: async () => { groundTo(0.12, 2000); R.cap = 'تحت الأرض: الخط الأصفر هو القطاع — شوف لوحة القطاع على الجنب: كل شبكة على عمقها ومين فوق مين'; if (!P0) return; const a = P0.pts[0], b = P0.pts[P0.pts.length - 1]; const dir = b.clone().sub(a); dir.y = 0; dir.normalize(); const side = new T.Vector3(-dir.z, 0, dir.x);
             await fly(a.clone().addScaledVector(dir, -8).addScaledVector(side, 3).setY(0.5), a.clone().setY(a.y), 3000); const n = 6; for (let i = 1; i <= n; i++) { const q = B.at(P0, P0.L3 * i / n); await fly(q.clone().addScaledVector(dir, -8).addScaledVector(side, 3).setY(0.5), q.clone(), 2600); } } },
         { t: 'التقاطعات', skip: !xs.length, run: async () => { for (const c of xs) { R.cap = (AR[c.top.s.d] || '') + ' ' + (c.top.s.path.id || '') + ' فوق ' + (AR[c.bot.s.d] || '') + ' ' + (c.bot.s.path.id || '') + ' — الفاصل ' + gapTxt2(c.gap) + (c.gap < 0.3 ? ' ⛔' : '') + (c.est ? ' (فيه عمق تقديري)' : ''); await focusCross(c); const q = crossPose(c); const a0 = Math.atan2(q.pos.z - c.p.z, q.pos.x - c.p.x), rad = Math.hypot(q.pos.x - c.p.x, q.pos.z - c.p.z); await orbit(c.p, rad, q.pos.y - c.p.y, a0, a0 + 0.5, 3500); } } },
@@ -449,6 +460,8 @@
       if (R.gFade) R.gFade(now); if (R.rt) R.rt(now); keyMove(dt);
       if (!R.paused && !R.rt) { R.vt += dt * 1000; const as = R.anims.slice(); as.forEach(a => { const k = Math.min(1, (R.vt - a.t0) / a.ms); a.fn(k); if (k >= 1) { R.anims.splice(R.anims.indexOf(a), 1); a.res(); } }); }
       let F;
+      if (R.walk && R.walk.P.segs) { const sg = R.walk.P.segs.find(x => R.walk.s <= x.s1) || R.walk.P.segs[R.walk.P.segs.length - 1]; const H = sg.P.hyd; const k = R.walk.P.segs.indexOf(sg) + 1; const dep = sg.P.gys[0] - (sg.P.pts[0].y - sg.P.r0);
+        R.cap = '➡️ خط ' + k + ' من ' + R.walk.P.segs.length + ' · ' + (sg.P.id || '') + (sg.P.dia ? ' · Ø' + sg.P.dia : '') + (H ? (H.qd != null ? ' · تصرف ' + H.qd.toFixed(1) + ' ل/ث · d/D ' + (H.dD != null ? H.dD.toFixed(2) : 'مليان') : ' · تصرف ' + Math.abs(H.Qls || 0).toFixed(1) + ' ل/ث') + ' · ' + (H.v != null ? H.v.toFixed(2) : '—') + ' م/ث' + (H.st === 'err' ? ' ⛔' : H.st === 'warn' ? ' ⚠️' : ' ✅') : '') + ' · عمق القاع ' + dep.toFixed(1) + ' م'; if (R.sel == null || R.sel.P !== sg.P) { R.sel = { kind: 'pipe', P: sg.P, p: sg.pts[0].clone() }; renderAtt(); } }
       if (R.walk) { const W = R.walk, P = W.P; if (!R.paused) W.s = Math.min(P.L3, W.s + dt * (W.speed || +R.spI.value)); const p = B.at(P, Math.min(W.s, P.L3 - 0.01)), q2 = B.at(P, Math.min(P.L3 - 0.001, W.s + 0.5)); const dir = q2.clone().sub(p); dir.y = 0; if (dir.lengthSq() < 1e-6) dir.set(1, 0, 0); dir.normalize(); const side = new T.Vector3(-dir.z, 0, dir.x);
         if (!R.paused) { const eye = p.clone().addScaledVector(side, 1.4 + P.r).add(new T.Vector3(0, 0.5 + P.r, 0)).addScaledVector(dir, -2.6); cam.position.lerp(eye, 0.12); const look = B.at(P, Math.min(P.L3 - 0.001, W.s + 6)); ctl.target.lerp(look, 0.12); cam.lookAt(ctl.target); } else ctl.update(); F = p; }
       else { if (ctl.enabled) ctl.update(); else cam.lookAt(ctl.target); F = ctl.target; }
@@ -459,7 +472,7 @@
       B.clashes.forEach((k, i) => { const ph = (time * 0.8 + i * 0.37) % 1; const sc1 = 0.6 + ph * 2.4; k.ring.scale.set(sc1, sc1, sc1); k.ring.material.opacity = 0.95 * (1 - ph); });
       B.frame.material.opacity = 0.5 + 0.25 * Math.sin(time * 1.5);
       { const dd = cam.position.distanceTo(ctl.target); const nr = Math.min(5, Math.max(0.05, dd / 3000)); if (Math.abs(nr - cam.near) / cam.near > 0.2) { cam.near = nr; cam.far = Math.max(20000, sz * 30); cam.updateProjectionMatrix(); } }
-      { const below = cam.position.y < -0.2; setG(below ? Math.min(R.gCur, 0.28) : R.gCur); if (below) { if (!B.S.fog) B.S.fog = new T.Fog(0x2a1c10, 25, 260); } else if (B.S.fog) B.S.fog = null; }
+      { if (!below && cam.position.y < -0.4) below = true; else if (below && cam.position.y > 0.1) below = false; setG(below ? Math.min(R.gCur, 0.28) : R.gCur); B.S.fog.near = below ? 25 : 1e7; B.S.fog.far = below ? 300 : 2e7; }
       bloom.enabled = set.bloom; comp.render();
       if (fr % 2 === 0 || R.rec) { const s2 = Math.min(2, window.devicePixelRatio || 1) * 0.9; drawMap(mx, mapCv.width, mapCv.height, s2, F); drawSection(sx, secCv.width, secCv.height, sec0, s2); }
       hud(ox, ov.width, ov.height, now, false);
