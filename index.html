@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v49";
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v50";
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").then(r=>{window.GV_SWR=r}).catch(()=>{});
 const gvApply=v=>{const go=()=>location.replace(location.pathname+"?u="+v);Promise.all([window.caches?caches.keys().then(k=>Promise.all(k.map(x=>caches.delete(x)))):0,window.GV_SWR?GV_SWR.update().catch(()=>{}):0]).then(go,go)};
 const gvBar=v=>{if(document.getElementById("gvUpd")||!document.body)return;const b=document.createElement("div");b.id="gvUpd";b.textContent="🔄 فيه تحديث جديد للبرنامج — دوس هنا عشان يتحدّث";b.style.cssText="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:#1565c0;color:#fff;padding:12px 18px;border-radius:24px;font:600 15px system-ui;box-shadow:0 4px 16px #0006;cursor:pointer;direction:rtl;max-width:92vw;text-align:center";b.onclick=()=>{b.textContent="⏳ بيتحدّث...";gvApply(v)};document.body.appendChild(b)};
@@ -3327,6 +3327,10 @@ return ret;
   let WB = null; const wbList = async () => { if (WB) return WB; const j = await (await fetch('https://s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json')).json(); WB = Object.keys(j).map(k => ({ n: +k, d: ((j[k].itemTitle || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0] })).filter(x => x.d).sort((a, b) => b.d.localeCompare(a.d)); return WB; };
   const wbUrl = r => 'https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/' + (r || 'latest') + '/{z}/{y}/{x}';
   GV.wbList = wbList;
+  // tile URL templates of the basemap that is open now (used by the 3D view for its ground and mini-map)
+  GV.baseTpl = () => { const I = 'https://server.arcgisonline.com/ArcGIS/rest/services/', T = '/MapServer/tile/{z}/{y}/{x}';
+    return ({ osm: [I + 'World_Street_Map' + T], hyb: [I + 'World_Imagery' + T, I + 'Reference/World_Boundaries_and_Places' + T, I + 'Reference/World_Transportation' + T], sat: [I + 'World_Imagery' + T], wb: [wbUrl(store.get('gv_wbrel'))], none: [] })[baseKey] || [I + 'World_Imagery' + T]; };
+  GV.baseName = () => (BASEMAPS[baseKey] || {}).label || '';
   let curBase = null, baseKey = store.get('gv_base') || 'osm', tilesOk = null;
   async function baseHelp() {
     const st = GV.deskTiles ? await GV.deskTiles.state() : 'none';
@@ -15460,16 +15464,16 @@ three/build/three.module.js:
   const lon2t = (lon, z) => Math.floor((lon + 180) / 360 * Math.pow(2, z));
   const lat2t = (lat, z) => Math.floor((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * Math.pow(2, z));
   const loadImg = u => new Promise(res => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => res(null); i.src = u; });
-  async function mosaic(bb, maxTiles, labels) {
+  async function mosaic(bb, maxTiles, tpls) {
     let z = 19, x0, x1, y0, y1;
     for (; z > 3; z--) { x0 = lon2t(bb[0], z); x1 = lon2t(bb[2], z); y0 = lat2t(bb[3], z); y1 = lat2t(bb[1], z); if ((x1 - x0 + 1) * (y1 - y0 + 1) <= maxTiles) break; }
     const nx = x1 - x0 + 1, ny = y1 - y0 + 1; const cv = document.createElement('canvas'); cv.width = nx * 256; cv.height = ny * 256; const c = cv.getContext('2d'); c.fillStyle = '#1b2a2f'; c.fillRect(0, 0, cv.width, cv.height);
     const jobs = []; let ok = 0;
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
-      jobs.push(loadImg('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/' + z + '/' + y + '/' + x).then(i => { if (i) { c.drawImage(i, (x - x0) * 256, (y - y0) * 256); ok++; } }));
+      jobs.push(loadImg(tpls[0].replace('{z}', z).replace('{y}', y).replace('{x}', x)).then(i => { if (i) { c.drawImage(i, (x - x0) * 256, (y - y0) * 256); ok++; } }));
     }
     await Promise.all(jobs);
-    if (labels && ok) { const j2 = []; for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) j2.push(loadImg('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/' + z + '/' + y + '/' + x).then(i => { if (i) c.drawImage(i, (x - x0) * 256, (y - y0) * 256); })); await Promise.all(j2); }
+    for (const tp of tpls.slice(1)) { if (!ok) break; const j2 = []; for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) j2.push(loadImg(tp.replace('{z}', z).replace('{y}', y).replace('{x}', x)).then(i => { if (i) c.drawImage(i, (x - x0) * 256, (y - y0) * 256); })); await Promise.all(j2); }
     return ok ? { cv, bb: [t2lon(x0, z), t2lat(y1 + 1, z), t2lon(x1 + 1, z), t2lat(y0, z)], z } : null;
   }
   async function placeName(lon, lat) {
@@ -15510,13 +15514,15 @@ three/build/three.module.js:
         if (/LineString/.test(g.type)) { const parts = g.type === 'LineString' ? [g.coordinates] : g.coordinates; const dia = pick(p, RE.dia); const r0 = Math.max(0.025, (dia ? (dia > 20 ? dia / 1000 : dia) : DIA0[d] || 0.1) / 2); const r = r0 * ex;
           const si = pick(p, RE.si), ei = pick(p, RE.ei), sg = pick(p, RE.sg), eg = pick(p, RE.eg), dep = pick(p, RE.depth);
           parts.forEach(c => { if (c.length < 2) return; let L = 0; const cum = [0]; for (let i = 1; i < c.length; i++) { const a = XZ(c[i - 1]), b = XZ(c[i]); L += Math.hypot(b[0] - a[0], b[1] - a[1]); cum.push(L); }
-            const pts = c.map((q, i) => { const t = L ? cum[i] / L : 0; const xz = XZ(q); let y;
+            const est = !(si != null && ei != null && datum != null) && dep == null; const gys = [];
+            const pts = c.map((q, i) => { const t = L ? cum[i] / L : 0; const xz = XZ(q); let y; const gl = groundAt(q[0], q[1], sg != null && eg != null ? sg + (eg - sg) * t : null); gys.push(gl);
               if (si != null && ei != null && datum != null) y = si + (ei - si) * t - datum + r0;
-              else { const gl = groundAt(q[0], q[1], sg != null && eg != null ? sg + (eg - sg) * t : null); y = gl - (dep != null ? dep : DEPTH[d] || 1); }
+              else y = gl - (dep != null ? dep : DEPTH[d] || 1);
               minY = Math.min(minY, y - r); return new T.Vector3(xz[0], y, xz[1]); });
             const flowRev = (d === 'sewer' || d === 'storm') && si != null && ei != null && ei > si;
-            const id = String(pickS(p, RE.id) || ''); const path = { pts: flowRev ? pts.slice().reverse() : pts, d, l, f, id, dia, mat: pickS(p, RE.mat), L, r, r0, depth: datum != null && si != null ? null : (dep != null ? dep : DEPTH[d]) };
-            paths.push(path); for (let i = 1; i < pts.length; i++) segs.push({ a: pts[i - 1], b: pts[i], r, d, path }); }); }
+            const id = String(pickS(p, RE.id) || ''); const path = { pts: flowRev ? pts.slice().reverse() : pts, gys: flowRev ? gys.slice().reverse() : gys, d, l, f, id, dia, mat: pickS(p, RE.mat), L, r, r0, est, si, ei, src: si != null && ei != null && datum != null ? 'من مناسيب القاع في الداتا' : dep != null ? 'من حقل العمق في الداتا' : 'تقديري (مفيش مناسيب في الداتا)' };
+            if ((d === 'sewer' || d === 'storm') && si != null && ei != null && L > 0 && r0 > 0.02) { const S = Math.abs(si - ei) / L, D = r0 * 2; path.S = S; path.v = S > 0 ? (1 / 0.013) * Math.pow(D / 4, 2 / 3) * Math.sqrt(S) : 0; path.Q = path.v * Math.PI * D * D / 4; }
+            paths.push(path); for (let i = 1; i < pts.length; i++) segs.push({ a: pts[i - 1], b: pts[i], r, d, path, est, ga: gys[i - 1], gb: gys[i] }); }); }
         else if (g.type === 'Point') { if (p.Text != null) return; const xz = XZ(g.coordinates); const t = GV.clashType ? GV.clashType(l, f) : 'struct';
           const gl0 = pick(p, RE.gl), il = pick(p, RE.il); const gy = groundAt(g.coordinates[0], g.coordinates[1], gl0);
           let bottom = il != null && datum != null ? il - datum : gy - (t === 'manhole' ? (DEPTH[d] || 1.5) + 0.3 : DEPTH[d] || 1), top = gy;
@@ -15525,8 +15531,8 @@ three/build/three.module.js:
           minY = Math.min(minY, bottom); (structs[d + '|' + t] = structs[d + '|' + t] || []).push({ x: xz[0], z: xz[1], y0: Math.min(bottom, top - 0.2), y1: top, w, l, f, t, d }); } }); });
     // pipes: instanced cylinders + joint spheres, grouped by network
     const m4 = new T.Matrix4(), q = new T.Quaternion(), v = new T.Vector3(), sc = new T.Vector3();
-    const bySeg = {}; segs.forEach(s => (bySeg[s.d] = bySeg[s.d] || []).push(s));
-    Object.keys(bySeg).forEach(d => { const A = bySeg[d]; const M = mat(d, d === 'water' ? { transparent: true, opacity: 0.88 } : {}); const im = new T.InstancedMesh(cyl, M, A.length);
+    const bySeg = {}; segs.forEach(s => { const k = s.d + (s.est ? '|e' : ''); (bySeg[k] = bySeg[k] || []).push(s); });
+    Object.keys(bySeg).forEach(k => { const d = k.split('|')[0], est = /\|e$/.test(k); const A = bySeg[k]; const M = mat(d, est ? { transparent: true, opacity: 0.45, emissiveIntensity: 0.3 } : d === 'water' ? { transparent: true, opacity: 0.9 } : {}); const im = new T.InstancedMesh(cyl, M, A.length);
       A.forEach((s, i) => { v.subVectors(s.b, s.a); const len = v.length() || 0.001; q.setFromUnitVectors(up, v.clone().normalize()); sc.set(s.r, len, s.r); m4.compose(s.a.clone().add(s.b).multiplyScalar(0.5), q, sc); im.setMatrixAt(i, m4); });
       im.userData = { kind: 'pipe', items: A }; add(d, im); pickables.push(im);
       const J = new T.InstancedMesh(sph, M, A.length); A.forEach((s, i) => { m4.compose(s.b, q.identity(), sc.set(s.r, s.r, s.r)); J.setMatrixAt(i, m4); }); add(d, J); });
@@ -15550,7 +15556,7 @@ three/build/three.module.js:
     const oM = new T.MeshStandardMaterial({ color: 0x55605f, transparent: true, opacity: 0.92, side: T.DoubleSide, depthWrite: false, roughness: 1 }); const outer = new T.Mesh(gG.clone(), oM); outer.scale.set(span * 5, 1, span * 5); outer.position.y = -0.06; outer.renderOrder = 4; S.add(outer);
     const fitPlane = (mesh, m) => { const a = XZ([m.bb[0], m.bb[1]]), b = XZ([m.bb[2], m.bb[3]]); mesh.scale.set(b[0] - a[0], 1, a[1] - b[1]); mesh.position.x = (a[0] + b[0]) / 2; mesh.position.z = (a[1] + b[1]) / 2; const t = new T.CanvasTexture(m.cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; mesh.material.map = t; mesh.material.color.set(0xffffff); mesh.material.needsUpdate = true; };
     const llOf = (X, Z) => [X / kx + O[0], -Z / 110540 + O[1]];
-    const sat = (async () => { const h = span / 2, a = llOf(-h, h), b = llOf(h, -h); const m = await mosaic([a[0], a[1], b[0], b[1]], 64, opt.roads !== false); if (m) fitPlane(ground, m); const H = span * 2.5, c = llOf(-H, H), d2 = llOf(H, -H); const m2 = await mosaic([c[0], c[1], d2[0], d2[1]], 36, false); if (m2) fitPlane(outer, m2); return !!m; })();
+    const B0 = {}; const sat = (async () => { const h = span / 2, a = llOf(-h, h), b = llOf(h, -h); const tp = opt.tpls; const m = await mosaic([a[0], a[1], b[0], b[1]], 64, tp); if (m) fitPlane(ground, m); B0.mos = m; const H = span * 2.5, c = llOf(-H, H), d2 = llOf(H, -H); const m2 = await mosaic([c[0], c[1], d2[0], d2[1]], 36, tp.slice(0, 1)); if (m2) fitPlane(outer, m2); return m; })();
     // context on the ground: kerbs, landscape, buildings
     layers.forEach(l => { const d = l.disc || discOf(l.name); if (!/^(land|kerb|bld|road)$/.test(d)) return;
       l.features.forEach(f => { const g = f.wgs && f.wgs.geometry; if (!g) return; const rings = g.type === 'Polygon' ? [g.coordinates[0]] : g.type === 'MultiPolygon' ? g.coordinates.map(p => p[0]) : g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
@@ -15579,208 +15585,298 @@ three/build/three.module.js:
       two.slice(0, 2).forEach(o => { const dir = o.s.b.clone().sub(o.s.a).normalize(); const sl = new T.Mesh(cyl, new T.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.9, transparent: true, opacity: 0.55, side: T.DoubleSide, depthWrite: false })); sl.quaternion.setFromUnitVectors(up, dir); sl.scale.set(o.s.r * 1.7 + 0.04, 2.2, o.s.r * 1.7 + 0.04); sl.position.copy(o.p).sub(g.position); g.add(sl); });
       let gap = null; if (two.length >= 2 && /^(WUNDER|VGAP|XOK|XNOLV|XCABLE)$/.test(r.code)) { const A = two[0], B = two[1]; gap = (A.y - A.s.r) - (B.y + B.s.r); const dm = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(0, A.y - A.s.r - y, 0), new T.Vector3(0, B.y + B.s.r - y, 0)]), new T.LineBasicMaterial({ color: 0xffffff })); g.add(dm); }
       g.userData = { kind: 'clash', r }; ring.userData = g.userData; S.add(g); pickables.push(ring); clashes.push({ r, g, ring, ring2, pos: new T.Vector3(xz[0], y, xz[1]), gap, two, col }); });
+    // real crossings between lines of different networks (from the data), with their vertical relation
+    const crossings = []; { const cell = 10, G = new Map(); segs.forEach((sg, i) => { const ka = Math.floor(Math.min(sg.a.x, sg.b.x) / cell), kb = Math.floor(Math.max(sg.a.x, sg.b.x) / cell), la = Math.floor(Math.min(sg.a.z, sg.b.z) / cell), lb = Math.floor(Math.max(sg.a.z, sg.b.z) / cell); for (let x = ka; x <= kb; x++) for (let z = la; z <= lb; z++) { const k = x + ',' + z; if (!G.has(k)) G.set(k, []); G.get(k).push(i); } });
+      const seen = new Set(); G.forEach(ids => { for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { const A = segs[ids[i]], Bq = segs[ids[j]]; if (A.d === Bq.d || A.path === Bq.path) continue; const key = Math.min(ids[i], ids[j]) + '|' + Math.max(ids[i], ids[j]); if (seen.has(key)) continue;
+        const d1x = A.b.x - A.a.x, d1z = A.b.z - A.a.z, d2x = Bq.b.x - Bq.a.x, d2z = Bq.b.z - Bq.a.z, den = d1x * d2z - d1z * d2x; if (Math.abs(den) < 1e-9) continue; const t = ((Bq.a.x - A.a.x) * d2z - (Bq.a.z - A.a.z) * d2x) / den, u = ((Bq.a.x - A.a.x) * d1z - (Bq.a.z - A.a.z) * d1x) / den; if (t < 0 || t > 1 || u < 0 || u > 1) continue; seen.add(key);
+        const yA = A.a.y + t * (A.b.y - A.a.y), yB = Bq.a.y + u * (Bq.b.y - Bq.a.y), gA = A.ga + t * (A.gb - A.ga); const top = yA >= yB ? { s: A, y: yA } : { s: Bq, y: yB }, bot = yA >= yB ? { s: Bq, y: yB } : { s: A, y: yA };
+        crossings.push({ p: new T.Vector3(A.a.x + t * d1x, (yA + yB) / 2, A.a.z + t * d1z), top, bot, gap: (top.y - top.s.path.r0) - (bot.y + bot.s.path.r0), gy: gA, est: A.est || Bq.est }); } }); }
     // stats for the dashboard
     const lenBy = {}; paths.forEach(P => { lenBy[P.d] = (lenBy[P.d] || 0) + P.L; });
-    return { S, ground, outer, soil, frame, fg, flow, fl, at, pickables, paths, segs, byDisc, clashes, span, datum, O, kx, XZ, llOf, sat, lenBy, box: { x0: ex0, x1: ex1, z0: ez0, z1: ez1, depth: depthB, c: bc }, counts: { segs: segs.length, structs: Object.values(structs).reduce((a, b) => a + b.length, 0), err: CL.filter(r => r.sev === 'err').length, warn: CL.filter(r => r.sev === 'warn').length } };
+    return { B0, crossings, S, ground, outer, soil, frame, fg, flow, fl, at, pickables, paths, segs, byDisc, clashes, span, datum, O, kx, XZ, llOf, sat, lenBy, box: { x0: ex0, x1: ex1, z0: ez0, z1: ez1, depth: depthB, c: bc }, counts: { segs: segs.length, structs: Object.values(structs).reduce((a, b) => a + b.length, 0), err: CL.filter(r => r.sev === 'err').length, warn: CL.filter(r => r.sev === 'warn').length } };
   }
 
-  /* ---------- the viewer ---------- */
+  /* ---------- the viewer: 3D scene + 2D map on the open basemap + live cross-section + attributes, like Pro / Civil 3D ---------- */
+  const gapTxt2 = g => g >= 0 ? g.toFixed(2) + ' م' : 'متداخلين ' + (-g).toFixed(2) + ' م';
+  const velCol = v => v == null ? null : v < 0.6 ? 0x60a5fa : v > 3 ? 0xff3b3b : 0x4ade80;
   function open(layers, meta) {
+    const fmtL = m => m >= 1000 ? (m / 1000).toFixed(2) + ' كم' : Math.round(m) + ' م';
     if (!window.THREE) return GV.showMsg('مكتبة العرض الثلاثي مش محمّلة');
     const ls = (layers || []).filter(l => l.features && l.features.length && l.leaf); if (!ls.length) return GV.toast('مفيش طبقات للعرض');
     meta = meta || {}; close(); const T = window.THREE, X = window.THREE_X;
     if (meta.pid && GV.runClash && (!GV.clashLast || GV.clashLast.pid !== meta.pid)) try { GV.runClash(meta.pid, true); } catch (e) { }
-    const set = Object.assign({ ex: 3, ground: 0.92, labels: true, flow: true, bloom: true, roads: true, place: true }, (() => { try { return JSON.parse(GV.store.get('gv_3dset') || '{}'); } catch (e) { return {}; } })());
+    const set = Object.assign({ ex: 2, ground: 0.9, labels: true, flow: true, flowMode: 'net', bloom: true, place: true }, (() => { try { return JSON.parse(GV.store.get('gv_3dset') || '{}'); } catch (e) { return {}; } })());
     const saveSet = () => GV.store.set('gv_3dset', JSON.stringify(set));
+    let tpls = GV.baseTpl ? GV.baseTpl() : []; if (!tpls.length) tpls = ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'];
+    // ---------- layout ----------
     const wrap = el('div', 'v3d'); wrap.id = 'v3d'; document.body.appendChild(wrap);
-    const cv = el('canvas', 'v3d-cv'); const ov = el('canvas', 'v3d-ov'); wrap.append(cv, ov);
+    const top = el('div', 'v3-top'); const main = el('div', 'v3-main'); const side = el('div', 'v3-side'); const play = el('div', 'v3-play'); wrap.append(top, main, side, play);
+    const cv = el('canvas', 'v3d-cv'); const ov = el('canvas', 'v3d-ov'); main.append(cv, ov);
+    const mapBox = el('div', 'v3-pane'); mapBox.innerHTML = '<div class="v3-ph"><b>🗺 انت فين على الخريطة</b><small></small></div>'; const mapCv = el('canvas', 'v3-map'); mapBox.appendChild(mapCv);
+    const secBox = el('div', 'v3-pane'); secBox.innerHTML = '<div class="v3-ph"><b>📐 قطاع عرضي عند النقطة الصفرا</b><small>كل شبكة على عمقها — مين فوق مين</small></div>'; const secCv = el('canvas', 'v3-sec'); secBox.appendChild(secCv);
+    const attBox = el('div', 'v3-pane v3-att'); side.append(mapBox, secBox, attBox);
     $('#busy').classList.add('show'); $('#busyText').textContent = 'ببني المشهد الثلاثي…';
-    let B; try { B = build(ls, { ex: set.ex, roads: set.roads, surface: GV.surfaces && GV.surfaces.length ? GV.surfaces[GV.surfaces.length - 1] : null }); } finally { $('#busy').classList.remove('show'); }
+    let B; try { B = build(ls, { ex: set.ex, tpls, surface: GV.surfaces && GV.surfaces.length ? GV.surfaces[GV.surfaces.length - 1] : null }); } finally { $('#busy').classList.remove('show'); }
     if (!B) { wrap.remove(); return GV.toast('الطبقات مفيهاش إحداثيات'); }
+    mapBox.querySelector('small').textContent = GV.baseName ? GV.baseName() : '';
     const ren = new T.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true }); ren.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = 1.05;
     const cam = new T.PerspectiveCamera(50, 1, 0.1, 20000);
     const ctl = new window.THREE_Orbit(cam, cv); ctl.enableDamping = true; ctl.dampingFactor = 0.08; ctl.maxPolarAngle = Math.PI * 0.98; ctl.screenSpacePanning = true;
-    const comp = new X.EffectComposer(ren); comp.addPass(new X.RenderPass(B.S, cam)); const bloom = new X.UnrealBloomPass(new T.Vector2(512, 512), 0.75, 0.55, 0.72); comp.addPass(bloom); comp.addPass(new X.OutputPass());
-    const sz = Math.max(B.box.x1 - B.box.x0, B.box.z1 - B.box.z0);
-    const HOME = { pos: new T.Vector3(B.box.c.x + sz * 0.55, sz * 0.55 + 20, B.box.c.z + sz * 0.75), tgt: new T.Vector3(B.box.c.x, -1, B.box.c.z) };
+    const comp = new X.EffectComposer(ren); comp.addPass(new X.RenderPass(B.S, cam)); const bloom = new X.UnrealBloomPass(new T.Vector2(512, 512), 0.6, 0.5, 0.75); comp.addPass(bloom); comp.addPass(new X.OutputPass());
+    const sz = Math.max(B.box.x1 - B.box.x0, B.box.z1 - B.box.z0), C0 = B.box.c;
+    const HOME = { pos: new T.Vector3(C0.x + sz * 0.55, sz * 0.55 + 20, C0.z + sz * 0.75), tgt: new T.Vector3(C0.x, -1, C0.z) };
     cam.position.copy(HOME.pos); ctl.target.copy(HOME.tgt); ctl.update();
-    const pname = (ls.find(l => l.proj) && GV.store.get('gv_projects') && (JSON.parse(GV.store.get('gv_projects')).find(p => p.id === ls.find(l => l.proj).proj) || {}).name) || '';
-    R = { wrap, ren, cam, ctl, comp, bloom, B, ov, set, title: GV.store.get('gv_3dtitle') || pname || 'عرض الشبكات تحت الأرض', cap: '', walk: null, rec: null, sel: null, tour: null, place: '', ci: -1, tcard: null, t0: performance.now() };
-    if (set.place) { const ll = B.llOf(B.box.c.x, B.box.c.z); placeName(ll[0], ll[1]).then(n => { if (R) R.place = n; }); }
-    B.sat.then(ok => { if (!ok && R) GV.toast('الخريطة الجوية مش متاحة دلوقتي (محتاجة نت) — العرض شغال من غيرها', 5000); });
-    const applySet = () => { B.ground.material.opacity = set.ground; B.outer.material.opacity = Math.min(set.ground, 0.92); B.flow.visible = set.flow; };
+    let pname = ''; try { const pid0 = meta.pid || (ls.find(l => l.proj) || {}).proj; pname = (JSON.parse(GV.store.get('gv_projects') || '[]').find(p => p.id === pid0) || {}).name || ''; } catch (e) { }
+    R = { wrap, ren, cam, ctl, comp, bloom, B, ov, set, title: GV.store.get('gv_3dtitle') || pname || 'عرض الشبكات تحت الأرض', cap: '', walk: null, rec: null, sel: null, tour: null, place: '', ci: -1, tcard: null, t0: performance.now(), vt: 0, anims: [], paused: false };
+    if (set.place) { const ll = B.llOf(C0.x, C0.z); placeName(ll[0], ll[1]).then(n => { if (R) R.place = n; }); }
+    B.sat.then(m => { if (!R) return; if (!m) GV.toast('الخريطة الخلفية مش متاحة دلوقتي (محتاجة نت) — العرض شغال من غيرها', 5000); drawMapBase(); });
+    // depth facts from the data, per network
+    const D = {}; B.paths.forEach(P => { const o = D[P.d] = D[P.d] || { min: Infinity, max: -Infinity, est: 0, real: 0, L: 0 }; P.pts.forEach((q, i) => { const dv = P.gys[i] - (q.y - P.r0); o.min = Math.min(o.min, dv); o.max = Math.max(o.max, dv); }); o[P.est ? 'est' : 'real'] += P.L; o.L += P.L; });
+    const depthLine = d => { const o = D[d]; if (!o) return ''; return (AR[d] || d) + ' ' + fmtL(o.L) + ' — عمق القاع ' + o.min.toFixed(1) + '–' + o.max.toFixed(1) + ' م' + (o.est && !o.real ? ' (تقديري)' : o.est ? ' (جزء تقديري)' : ''); };
+    // probe: where the cross-section is cut (yellow line from the ground down)
+    const probe = new T.Group(); const pl = new T.Mesh(new T.CylinderGeometry(0.05, 0.05, 1, 8), new T.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.85 })); probe.add(pl);
+    const pr = new T.Mesh(new T.TorusGeometry(0.9, 0.05, 8, 40), new T.MeshBasicMaterial({ color: 0xfde047 })); pr.rotation.x = Math.PI / 2; probe.add(pr);
+    const plane = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.07, side: T.DoubleSide, depthWrite: false })); probe.add(plane); B.S.add(probe);
+    const applySet = () => { B.ground.material.opacity = set.ground; B.outer.material.opacity = Math.min(set.ground, 0.92); B.flow.visible = set.flow; flowColors(); };
+    function flowColors() { const ca = B.flow.geometry.attributes.color; const tc = new T.Color(); B.fl.forEach((o, i) => { const vc = set.flowMode === 'vel' ? velCol(o.P.v) : null; tc.set(vc != null ? vc : (COL[o.P.d] || 0xffffff)); if (vc == null) tc.lerp(new T.Color(0xffffff), 0.45); ca.array[i * 3] = tc.r; ca.array[i * 3 + 1] = tc.g; ca.array[i * 3 + 2] = tc.b; }); ca.needsUpdate = true; }
     applySet();
-    // ---------- UI ----------
-    const bar = el('div', 'v3d-bar'); wrap.appendChild(bar);
-    const btn = (ic, t, fn, tip) => { const b = el('button', 'v3b'); b.innerHTML = '<span>' + ic + '</span><small>' + t + '</small>'; if (tip) b.title = tip; b.onclick = fn; bar.appendChild(b); return b; };
-    const tb = btn('🎬', 'فيلم تلقائي', () => tour(false), 'جولة سينمائية كاملة على المشروع والتعارضات');
-    const trb = btn('🎥', 'سجّل الفيلم', () => tour(true), 'نفس الجولة وبتتحفظ فيديو MP4 في الآخر');
-    btn('🛰️', 'من فوق', () => { stopTour(); groundTo(set.ground); fly(HOME.pos, HOME.tgt); }, 'منظر الخريطة الجوية ومكان المشروع');
-    btn('⛏️', 'تحت الأرض', () => { stopTour(); groundTo(0.18); fly(new T.Vector3(B.box.c.x + sz * 0.35, -B.box.depth * 0.35, B.box.c.z + sz * 0.45), new T.Vector3(B.box.c.x, -B.box.depth * 0.55, B.box.c.z)); }, 'الأرض بتشف والكاميرا بتنزل جوه البلوك');
-    btn('🚶', 'نفق', () => { stopTour(); GV.toast('دوس على أي ماسورة أو كيبل وهمشي جنبه', 4000); R.pickWalk = true; }, 'امشي جنب خط تحت الأرض');
-    const cb = btn('⚠️', 'التعارضات', () => { stopTour(); nextClash(1); }, 'روح للتعارض اللي بعده'); if (!B.clashes.length) cb.disabled = true;
-    const rb = btn('⏺', 'سجّل الشاشة', () => R.rec ? stopRec() : startRec(), 'سجّل أي حاجة بتعملها في العرض');
-    btn('⚙️', 'إعدادات', () => { pan.style.display = pan.style.display === 'none' ? '' : 'none'; });
-    btn('❔', 'إزاي؟', () => { help.style.display = ''; });
-    btn('✕', 'اقفل', close);
-    R.rb = rb;
-    // settings panel
-    const pan = el('div', 'v3d-pan'); pan.style.display = 'none'; wrap.appendChild(pan);
+
+    /* ----- top toolbar (Pro-like) ----- */
+    const grp = (t) => { const g = el('div', 'v3-g'); const i = el('div', 'v3-gi'); g.append(i, el('small', null, t)); top.appendChild(g); return i; };
+    const tb = (g, ic, t, fn, tip) => { const b = el('button', 'v3b'); b.innerHTML = '<span>' + ic + '</span><small>' + t + '</small>'; b.title = tip || t; b.onclick = fn; g.appendChild(b); return b; };
+    const gNav = grp('التنقل'), gView = grp('العرض'), gAn = grp('التحليل'), gOut = grp('الفيديو');
+    tb(gNav, '🛰️', 'من فوق', () => { pauseTour(); groundTo(set.ground); flyRT(HOME.pos, HOME.tgt); }, 'منظر من فوق على الخريطة');
+    tb(gNav, '⛏️', 'تحت الأرض', () => { pauseTour(); groundTo(0.15); flyRT(new T.Vector3(C0.x + sz * 0.35, -B.box.depth * 0.35, C0.z + sz * 0.45), new T.Vector3(C0.x, -B.box.depth * 0.55, C0.z)); });
+    tb(gNav, '🚶', 'نفق', () => { pauseTour(); GV.toast('دوس على أي ماسورة أو كيبل وهمشي جنبه', 4000); R.pickWalk = true; }, 'امشي جنب خط تحت الأرض');
+    const gT = tb(gView, '🌍', 'الأرض', () => { set.ground = set.ground > 0.5 ? 0.15 : 0.9; groundTo(set.ground); saveSet(); }, 'الأرض شفافة / ظاهرة');
+    const fB = tb(gView, '💧', 'السريان', () => { set.flow = !set.flow; saveSet(); applySet(); fB.classList.toggle('on', set.flow); }, 'حركة السريان جوه الشبكات'); fB.classList.toggle('on', set.flow);
+    const vB = tb(gView, '⚡', 'سرعة', () => { set.flowMode = set.flowMode === 'vel' ? 'net' : 'vel'; saveSet(); applySet(); vB.classList.toggle('on', set.flowMode === 'vel'); }, 'لوّن السريان بالسرعة (مانينج) بدل لون الشبكة'); vB.classList.toggle('on', set.flowMode === 'vel');
+    tb(gView, '⚙️', 'إعدادات', () => { pan.style.display = pan.style.display === 'none' ? '' : 'none'; });
+    const cB = tb(gAn, '⚠️', 'التعارضات', () => { pauseTour(); nextClash(1); }, 'روح للتعارض اللي بعده'); if (!B.clashes.length) cB.disabled = true;
+    const xB = tb(gAn, '✚', 'التقاطعات', () => { pauseTour(); nextCross(1); }, 'روح للتقاطع اللي بعده بين شبكتين'); if (!B.crossings.length) xB.disabled = true;
+    tb(gAn, '📋', 'الملخص', () => { R.sel = null; renderAtt(); });
+    const rb = tb(gOut, '⏺', 'سجّل', () => R.rec ? stopRec() : startRec(), 'سجّل اللي على الشاشة فيديو');
+    tb(gOut, '❔', 'إزاي؟', () => { help.style.display = ''; });
+    tb(gOut, '✕', 'اقفل', close);
+    /* ----- player ----- */
+    const CH = chapters();
+    const pp = el('button', 'v3p-main', '▶ شغّل الفيلم'); const pv = el('button', 'v3p-b', '⏮'), nx = el('button', 'v3p-b', '⏭'); const chips = el('div', 'v3p-ch'); const recT = el('label', 'v3p-rec'); const recC = el('input'); recC.type = 'checkbox'; recT.append(recC, el('span', null, '🎥 سجّله فيديو'));
+    CH.forEach((c, i) => { const b = el('button', 'v3p-c', (i + 1) + '. ' + c.t); b.onclick = () => gotoCh(i); chips.appendChild(b); c.btn = b; });
+    play.append(pv, pp, nx, chips, recT);
+    pp.onclick = () => { if (!R.tour) startTour(0); else if (R.paused) resume(); else pauseTour(); };
+    pv.onclick = () => gotoCh(Math.max(0, (R.tour ? R.tour.i : 0) - 1)); nx.onclick = () => gotoCh(Math.min(CH.length - 1, (R.tour ? R.tour.i : -1) + 1));
+    const updPlay = () => { pp.textContent = !R.tour ? '▶ شغّل الفيلم' : R.paused ? '▶ كمّل' : '⏸ وقف'; CH.forEach((c, i) => c.btn.classList.toggle('on', !!R.tour && R.tour.i === i)); };
+    /* ----- settings ----- */
+    const pan = el('div', 'v3d-pan'); pan.style.display = 'none'; main.appendChild(pan);
     const row = (lab, inp) => { const r = el('label', 'v3r'); r.append(el('span', null, lab), inp); pan.appendChild(r); return inp; };
     const ti = row('عنوان العرض', el('input')); ti.value = R.title; ti.oninput = () => { R.title = ti.value; GV.store.set('gv_3dtitle', ti.value); };
-    const ci = row('تعليق على الشاشة', el('input')); ci.placeholder = 'يظهر تحت ويتسجل في الفيديو'; ci.oninput = () => { R.cap = ci.value; };
+    const ci = row('تعليق على الشاشة', el('input')); ci.placeholder = 'يظهر تحت ويتسجل في الفيديو'; ci.oninput = () => { R.userCap = ci.value; };
     const gs = row('شفافية الأرض', el('input')); gs.type = 'range'; gs.min = 0; gs.max = 1; gs.step = 0.05; gs.value = set.ground; gs.oninput = () => { set.ground = +gs.value; applySet(); saveSet(); };
-    const exS = row('تكبير الأقطار', el('select')); [1, 2, 3, 5, 10].forEach(k => { const o = el('option', null, '×' + k); o.value = k; exS.appendChild(o); }); exS.value = set.ex; exS.onchange = () => { set.ex = +exS.value; saveSet(); open(ls, meta); };
+    const exS = row('تكبير الأقطار', el('select')); [1, 2, 3, 5].forEach(k => { const o = el('option', null, '×' + k + (k === 1 ? ' (الحجم الحقيقي)' : '')); o.value = k; exS.appendChild(o); }); exS.value = set.ex; exS.onchange = () => { set.ex = +exS.value; saveSet(); open(ls, meta); };
     const tg = (lab, k, fn) => { const c = el('input'); c.type = 'checkbox'; c.checked = set[k]; c.onchange = () => { set[k] = c.checked; saveSet(); if (fn) fn(); applySet(); }; row(lab, c); };
-    tg('أسماء وبيانات على المواسير', 'labels'); tg('حركة السريان جوه الخطوط', 'flow'); tg('توهج (Glow)', 'bloom'); tg('أسماء الشوارع على الخريطة', 'roads', () => open(ls, meta)); tg('اسم المنطقة في العرض', 'place');
+    tg('أسماء وأعماق على المواسير', 'labels'); tg('توهج (Glow)', 'bloom'); tg('اسم المنطقة في العرض', 'place');
     pan.appendChild(el('b', 'v3h', 'الشبكات (اضغط عشان تخفي/تظهر)'));
     const nl = el('div', 'v3nets'); Object.keys(B.byDisc).forEach(d => { const c = el('button', 'v3net on'); c.innerHTML = '<i style="background:' + hex(COL[d] || 0xffffff) + '"></i>' + (AR[d] || ({ land: 'لاندسكيب', kerb: 'بلدورة', bld: 'مباني', road: 'طرق' })[d] || d); c.onclick = () => { const on = !c.classList.contains('on'); c.classList.toggle('on', on); B.byDisc[d].forEach(o => o.visible = on); R.hidden = R.hidden || {}; R.hidden[d] = !on; }; nl.appendChild(c); }); pan.appendChild(nl);
-    const help = el('div', 'v3d-help'); help.innerHTML = '<b>🧊 العرض الثلاثي — إزاي تستخدمه</b><div>🎬 <b>فيلم تلقائي</b>: دوسة واحدة والبرنامج يعمل جولة كاملة: مكان المشروع على الخريطة ← نظرة عامة ← ينزل تحت الأرض ← يلف على كل تعارض ويشرحه ← يمشي في نفق جنب أطول خط ← ملخص.</div><div>🎥 <b>سجّل الفيلم</b>: نفس الجولة وتتحفظ فيديو MP4 لوحدها في الآخر.</div><div>🖱️ <b>بإيدك</b>: اسحب = لف · عجلة الماوس = زوم · كليك يمين واسحب = تحريك. على الموبايل: صباع = لف، صباعين = زوم وتحريك.</div><div>👆 <b>اضغط على أي ماسورة</b> تظهر بياناتها، وعلى الحلقة الحمرا يظهر التعارض.</div><div>⚙️ من الإعدادات: شفافية الأرض، تكبير الأقطار، إخفاء شبكة، العنوان والتعليق اللي يظهر في الفيديو.</div>';
-    const hx = el('button', 'chip done', 'تمام، فهمت'); hx.onclick = () => { help.style.display = 'none'; GV.store.set('gv_3dhelp', '1'); }; help.appendChild(hx); wrap.appendChild(help); if (GV.store.get('gv_3dhelp')) help.style.display = 'none';
-    const sp = el('div', 'v3d-speed'); sp.innerHTML = '<span>سرعة المشي</span>'; const spI = el('input'); spI.type = 'range'; spI.min = 0.5; spI.max = 12; spI.step = 0.5; spI.value = 3; sp.appendChild(spI); const ps = el('button', 'chip', '⏸'); ps.onclick = () => { if (R.walk) { R.walk.pause = !R.walk.pause; ps.textContent = R.walk.pause ? '▶' : '⏸'; } }; const ex2 = el('button', 'chip', 'اخرج من النفق'); ex2.onclick = () => endWalk(); sp.append(ps, ex2); sp.style.display = 'none'; wrap.appendChild(sp); R.sp = sp; R.spI = spI;
-    // ---------- picking ----------
+    const help = el('div', 'v3d-help'); help.innerHTML = '<b>🧊 العرض الثلاثي — إزاي تقراه</b>'
+      + '<div>🟡 <b>الخط الأصفر</b> في المشهد هو مكان <b>القطاع</b>. اللوحة «قطاع عرضي» على الجنب بترسم الأرض من فوق وتحتها كل شبكة بيقطعها القطاع ده على عمقها الحقيقي، والمسافة بين كل شبكة والتانية. كل ما تتحرك القطاع بيتحدث.</div>'
+      + '<div>🗺 <b>الخريطة</b> هي نفس الخريطة الخلفية اللي فاتحها. النقطة الصفرا انت، والمثلث اتجاه نظرك. <b>دوس على أي مكان فيها</b> وهتروحله.</div>'
+      + '<div>👆 <b>دوس على أي ماسورة</b>: بياناتها كلها بتظهر تحت، وعمقها في البداية والنهاية، والشبكات اللي بتقاطعها مين فوق مين وبكام متر.</div>'
+      + '<div>▶ <b>الفيلم</b> متقسم فصول. ⏸ توقفه في أي وقت، تلف بنفسك وتفتح التفاصيل، وبعدين ▶ كمّل من نفس المكان. ⏮ ⏭ للفصل اللي قبله أو بعده. علّم «🎥 سجّله فيديو» قبل التشغيل عشان يطلع MP4.</div>'
+      + '<div>💧 <b>السريان</b>: النقط الماشية جوه الخطوط هي اتجاه السريان. في الصرف والسيول الاتجاه والسرعة محسوبين من مناسيب القاع والقطر (معادلة مانينج، n = 0.013). ⚡ بيلونها: 🔵 أقل من 0.6 م/ث (ترسيب) · 🟢 كويس · 🔴 أكتر من 3 م/ث.</div>'
+      + '<div>👻 المواسير <b>الباهتة</b> عمقها تقديري لأن الداتا مفيهاش مناسيب، والمكتوب جنبها «تقديري».</div>';
+    const hx = el('button', 'chip done', 'تمام، فهمت'); hx.onclick = () => { help.style.display = 'none'; GV.store.set('gv_3dhelp2', '1'); }; help.appendChild(hx); main.appendChild(help); if (GV.store.get('gv_3dhelp2')) help.style.display = 'none';
+    const sp = el('div', 'v3d-speed'); sp.innerHTML = '<span>سرعة المشي</span>'; const spI = el('input'); spI.type = 'range'; spI.min = 0.5; spI.max = 12; spI.step = 0.5; spI.value = 3; sp.appendChild(spI); const ex2 = el('button', 'chip', 'اخرج من النفق'); ex2.onclick = () => endWalk(); sp.appendChild(ex2); sp.style.display = 'none'; main.appendChild(sp); R.spI = spI;
+
+    /* ----- picking ----- */
     const ray = new T.Raycaster(); const mouse = new T.Vector2(); let down = null;
-    cv.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; if (R.tour && !R.tour.rec) stopTour(); });
+    cv.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; if (R.tour && !R.paused) pauseTour(); });
     cv.addEventListener('pointerup', e => { if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return; const r = cv.getBoundingClientRect(); mouse.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(mouse, cam);
-      const hit = ray.intersectObjects(B.pickables.filter(o => o.visible !== false && (!o.parent || o.parent.visible !== false)), false)[0]; if (!hit) { R.sel = null; return; }
-      const ud = hit.object.userData; if (ud.kind === 'clash') { const c = B.clashes.find(c => c.r === ud.r); if (c) focusClash(c); return; }
+      const hit = ray.intersectObjects(B.pickables.filter(o => o.visible !== false && (!o.parent || o.parent.visible !== false)), false)[0]; if (!hit) return;
+      const ud = hit.object.userData; if (ud.kind === 'clash') { const c = B.clashes.find(c => c.r === ud.r); if (c) focusClash(c, true); return; }
       const it = ud.items[hit.instanceId]; if (!it) return;
       if (R.pickWalk && ud.kind === 'pipe') { R.pickWalk = false; startWalk(it.path); return; }
-      if (ud.kind === 'pipe') return selPath(it.path, hit.point);
-      const p = it.f.properties || {}; const keys = Object.keys(p).filter(k => p[k] != null && p[k] !== '' && !/^(shape|objectid|globalid|fid)/i.test(k)).slice(0, 7);
-      R.sel = { t: '● ' + it.l.name, c: COL[it.d] || 0xffffff, lines: keys.map(k => k + ': ' + p[k]), p: hit.point.clone() }; });
-    function selPath(P, pt) { const p = P.f.properties || {}; const keys = Object.keys(p).filter(k => p[k] != null && p[k] !== '' && !/^(shape|objectid|globalid|fid|start_?pipe|end_?pipe)/i.test(k)).slice(0, 4);
-      R.sel = { t: (AR[P.d] || P.d) + ' — ' + P.l.name, c: COL[P.d], p: pt || P.pts[Math.floor(P.pts.length / 2)].clone(), lines: [P.id ? 'الرقم: ' + P.id : '', P.dia ? 'القطر: Ø' + P.dia : '', P.mat ? 'الخامة: ' + P.mat : '', 'الطول: ' + P.L.toFixed(1) + ' م', 'العمق عند النقطة: ' + Math.max(0, -(pt || P.pts[0]).y).toFixed(2) + ' م'].filter(Boolean).concat(keys.map(k => k + ': ' + p[k])) }; }
-    // ---------- camera moves ----------
-    function fly(pos, tgt, ms) { const p0 = cam.position.clone(), t0 = ctl.target.clone(); const t1 = performance.now(); ms = ms || 1600; return new Promise(res => { R.flyTo = now => { const k = Math.min(1, (now - t1) / ms), e = ease(k); cam.position.lerpVectors(p0, pos, e); ctl.target.lerpVectors(t0, tgt, e); if (k >= 1) { R.flyTo = null; res(); } }; }); }
+      if (ud.kind === 'pipe') { selPath(it.path, hit.point); return; }
+      R.sel = { kind: 'struct', it, p: hit.point.clone() }; renderAtt(); });
+    function selPath(P, pt) { R.sel = { kind: 'pipe', P, p: (pt || P.pts[Math.floor(P.pts.length / 2)]).clone() }; renderAtt(); }
+
+    /* ----- attributes pane (HTML) ----- */
+    const tr = (k, v, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><th>' + k + '</th><td>' + v + '</td></tr>';
+    const esc = v => String(v == null ? '' : v).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+    function renderAtt() { const S0 = R.sel; let h = '';
+      if (!S0) { h = '<div class="v3-ph"><b>📋 ملخص المشروع (من الداتا)</b></div><table class="v3t">'; Object.keys(D).forEach(d => { h += tr('<i class="v3dot" style="background:' + hex(COL[d]) + '"></i>' + (AR[d] || d), fmtL(D[d].L) + '<br><small>عمق القاع ' + D[d].min.toFixed(2) + ' ← ' + D[d].max.toFixed(2) + ' م' + (D[d].est ? (D[d].real ? ' · جزء تقديري' : ' · تقديري') : '') + '</small>'); });
+        h += tr('✚ تقاطعات بين شبكات', B.crossings.length + (B.crossings.length ? '<br><small>أقل فاصل رأسي: ' + Math.min(...B.crossings.map(c => c.gap)).toFixed(2) + ' م</small>' : '')); h += tr('⛔ تعارضات', B.counts.err + ' · ⚠️ ' + B.counts.warn + ' تنبيه'); h += tr('منسوب المرجع (سطح الأرض)', B.datum != null ? B.datum.toFixed(2) : 'مفيش مناسيب أرض'); h += '</table><div class="muted small">دوس على أي عنصر في المشهد عشان تشوف بياناته.</div>'; }
+      else if (S0.kind === 'pipe') { const P = S0.P, p = P.f.properties || {}, n = P.pts.length - 1; const dS = P.gys[0] - (P.pts[0].y - P.r0), dE = P.gys[n] - (P.pts[n].y - P.r0);
+        h = '<div class="v3-ph" style="border-color:' + hex(COL[P.d]) + '"><b>' + (AR[P.d] || P.d) + (P.id ? ' — ' + esc(P.id) : '') + '</b><small>' + esc(P.l.name) + '</small></div><div class="v3-act"><button class="chip" data-a="walk">🚶 امشي جنبه</button><button class="chip" data-a="zoom">🔍 قرّب</button></div><table class="v3t">';
+        h += tr('القطر', P.dia ? 'Ø ' + P.dia : '—') + (P.mat ? tr('الخامة', esc(P.mat)) : '') + tr('الطول', P.L.toFixed(2) + ' م');
+        h += tr('عمق القاع', 'البداية ' + dS.toFixed(2) + ' م · النهاية ' + dE.toFixed(2) + ' م', P.est ? 'est' : '');
+        if (P.si != null) h += tr('منسوب القاع', P.si.toFixed(2) + ' ← ' + P.ei.toFixed(2));
+        if (P.S != null) h += tr('الميل', (P.S * 100).toFixed(2) + ' %' + (P.S < 0.003 ? ' <b class="bad">ضعيف</b>' : '')) + tr('السرعة (مانينج، مليانة)', P.v.toFixed(2) + ' م/ث ' + (P.v < 0.6 ? '<b class="bad">أقل من 0.6 — ترسيب</b>' : P.v > 3 ? '<b class="bad">أكتر من 3</b>' : '✓')) + tr('السعة وهي مليانة', (P.Q * 1000).toFixed(1) + ' لتر/ث');
+        h += tr('مصدر العمق', P.src, P.est ? 'est' : '');
+        const xs = B.crossings.filter(c => c.top.s.path === P || c.bot.s.path === P);
+        if (xs.length) { h += '</table><b class="v3h">✚ بيقاطع (' + xs.length + ')</b><table class="v3t">'; xs.slice(0, 20).forEach((c, i) => { const other = c.top.s.path === P ? c.bot.s.path : c.top.s.path, above = c.top.s.path === P; h += tr('<i class="v3dot" style="background:' + hex(COL[other.d]) + '"></i>' + (AR[other.d] || '') + ' ' + esc(other.id || other.l.name), (above ? '⬆ فوقه' : '⬇ تحته') + ' بفاصل <b' + (c.gap < 0.3 ? ' class="bad"' : '') + '>' + gapTxt2(c.gap) + '</b> <button class="chip sm" data-x="' + B.crossings.indexOf(c) + '">روح</button>'); }); }
+        h += '</table><b class="v3h">كل البيانات</b><table class="v3t">'; Object.keys(p).filter(k => p[k] != null && p[k] !== '' && !/^(shape|globalid)/i.test(k)).forEach(k => { h += tr(esc(k), esc(p[k])); }); h += '</table>'; }
+      else if (S0.kind === 'struct') { const it = S0.it, p = it.f.properties || {}; h = '<div class="v3-ph" style="border-color:' + hex(COL[it.d] || 0xffffff) + '"><b>' + esc(it.l.name) + '</b><small>' + (AR[it.d] || '') + '</small></div><table class="v3t">' + tr('العمق', Math.max(0, -it.y0).toFixed(2) + ' م'); Object.keys(p).filter(k => p[k] != null && p[k] !== '').forEach(k => { h += tr(esc(k), esc(p[k])); }); h += '</table>'; }
+      else if (S0.kind === 'clash') { const c = S0.c; h = '<div class="v3-ph" style="border-color:' + hex(c.col) + '"><b>' + (c.r.sev === 'err' ? '⛔ تعارض' : '⚠️ تنبيه') + ' ' + (B.clashes.indexOf(c) + 1) + ' من ' + B.clashes.length + '</b><small>' + (TAG[c.r.code] || '') + '</small></div><p>' + esc(c.r.msg) + '</p><table class="v3t">' + tr('العنصر الأول', esc(c.r.a)) + (c.r.b ? tr('العنصر التاني', esc(c.r.b)) : '') + (c.gap != null ? tr('الفاصل في العرض', gapTxt2(c.gap)) : '') + '</table>'; c.two.forEach(o => { h += '<button class="chip" data-p="' + B.paths.indexOf(o.s.path) + '">' + (AR[o.s.d] || '') + ' ' + esc(o.s.path.id || o.s.path.l.name) + ' — بياناته</button> '; }); }
+      else if (S0.kind === 'cross') { const c = S0.c; h = '<div class="v3-ph"><b>✚ تقاطع ' + (B.crossings.indexOf(c) + 1) + ' من ' + B.crossings.length + '</b><small>' + (c.est ? 'فيه عمق تقديري' : 'من مناسيب الداتا') + '</small></div><table class="v3t">' + tr('⬆ فوق', '<i class="v3dot" style="background:' + hex(COL[c.top.s.d]) + '"></i>' + (AR[c.top.s.d] || '') + ' ' + esc(c.top.s.path.id || c.top.s.path.l.name) + '<br><small>عمق القاع ' + (c.gy - (c.top.y - c.top.s.path.r0)).toFixed(2) + ' م</small>') + tr('⬇ تحت', '<i class="v3dot" style="background:' + hex(COL[c.bot.s.d]) + '"></i>' + (AR[c.bot.s.d] || '') + ' ' + esc(c.bot.s.path.id || c.bot.s.path.l.name) + '<br><small>عمق القاع ' + (c.gy - (c.bot.y - c.bot.s.path.r0)).toFixed(2) + ' م</small>') + tr('الفاصل الرأسي الصافي', '<b' + (c.gap < 0.3 ? ' class="bad"' : '') + '>' + gapTxt2(c.gap) + '</b>') + '</table>' + [c.top, c.bot].map(o => '<button class="chip" data-p="' + B.paths.indexOf(o.s.path) + '">' + (AR[o.s.d] || '') + ' — بياناته</button>').join(' '); }
+      attBox.innerHTML = h;
+      attBox.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { if (b.dataset.a === 'walk') startWalk(S0.P); else { const q = S0.p; flyRT(new T.Vector3(q.x + 6, q.y + 4, q.z + 6), q.clone()); } });
+      attBox.querySelectorAll('[data-x]').forEach(b => b.onclick = () => focusCross(B.crossings[+b.dataset.x], true));
+      attBox.querySelectorAll('[data-p]').forEach(b => b.onclick = () => selPath(B.paths[+b.dataset.p])); }
+    renderAtt();
+
+    /* ----- clocks & camera moves: the film runs on its own clock, so ⏸ freezes it exactly where it is ----- */
+    const SKIP = { skip: 1 };
+    const anim = (ms, fn) => new Promise((res, rej) => { const a = { t0: R.vt, ms, fn, res, rej }; R.anims.push(a); });
+    const fly = (pos, tgt, ms) => { let p0, t0; return anim(ms || 1800, k => { if (!p0) { p0 = cam.position.clone(); t0 = ctl.target.clone(); } const e = ease(k); cam.position.lerpVectors(p0, pos, e); ctl.target.lerpVectors(t0, tgt, e); }); };
+    const orbit = (c, rad, h, a0, a1, ms) => anim(ms, k => { const a = a0 + (a1 - a0) * k; cam.position.set(c.x + Math.cos(a) * rad, c.y + h, c.z + Math.sin(a) * rad); ctl.target.copy(c); });
+    const waitV = ms => anim(ms, () => { });
+    function flyRT(pos, tgt, ms) { const p0 = cam.position.clone(), t0 = ctl.target.clone(), t1 = performance.now(); ms = ms || 1400; return new Promise(res => { R.rt = now => { const k = Math.min(1, (now - t1) / ms), e = ease(k); cam.position.lerpVectors(p0, pos, e); ctl.target.lerpVectors(t0, tgt, e); if (k >= 1) { R.rt = null; res(); } }; }); }
     function groundTo(v, ms) { const a = B.ground.material.opacity, t1 = performance.now(); ms = ms || 1200; R.gFade = now => { const k = Math.min(1, (now - t1) / ms); const o = a + (v - a) * ease(k); B.ground.material.opacity = o; B.outer.material.opacity = Math.min(o, 0.92); if (k >= 1) R.gFade = null; }; }
-    function orbit(center, rad, h, a0, a1, ms) { const t1 = performance.now(); return new Promise(res => { R.flyTo = now => { const k = Math.min(1, (now - t1) / ms); const a = a0 + (a1 - a0) * k; cam.position.set(center.x + Math.cos(a) * rad, center.y + h, center.z + Math.sin(a) * rad); ctl.target.copy(center); if (k >= 1) { R.flyTo = null; res(); } }; }); }
-    const wait = ms => new Promise(r => setTimeout(r, ms));
-    function focusClash(c, quick) { R.ci = B.clashes.indexOf(c); groundTo(Math.min(set.ground, 0.25)); const d = 7 + (c.two.length ? 0 : 3); R.sel = clashCard(c); return fly(new T.Vector3(c.pos.x + d, c.pos.y + d * 0.55, c.pos.z + d * 0.8), c.pos.clone(), quick ? 1000 : 1700); }
-    function clashCard(c) { return { k: c, t: (c.r.sev === 'err' ? '⛔ تعارض' : '⚠️ تنبيه') + ' ' + (R.ci + 1) + ' من ' + B.clashes.length + ' — ' + (TAG[c.r.code] || ''), c: c.col, p: c.pos.clone(), lines: [c.r.msg].concat(c.gap != null ? ['في العرض: ' + gapTxt(c.gap) + ' (من سطح الماسورة لسطح التانية)'] : []).concat([c.r.a + (c.r.b ? ' ↔ ' + c.r.b : '')]) }; }
-    function nextClash(dir) { if (!B.clashes.length) return; const order = B.clashes; R.ci = ((R.ci + dir) % order.length + order.length) % order.length; focusClash(order[R.ci]); }
-    // ---------- tunnel walk ----------
-    function startWalk(P) { if (P.pts.length < 2) return; R.walk = { P, s: 0, pause: false }; ctl.enabled = false; sp.style.display = ''; groundTo(0.15); selPath(P); }
+    function focusClash(c, manual) { R.ci = B.clashes.indexOf(c); R.sel = { kind: 'clash', c, p: c.pos.clone() }; renderAtt(); groundTo(Math.min(set.ground, 0.2)); const d = 7; const pos = new T.Vector3(c.pos.x + d, c.pos.y + d * 0.5, c.pos.z + d * 0.8); return manual ? flyRT(pos, c.pos.clone()) : fly(pos, c.pos.clone(), 1800); }
+    function crossPose(c) { const dir = c.top.s.b.clone().sub(c.top.s.a); dir.y = 0; dir.normalize(); const side = new T.Vector3(-dir.z, 0, dir.x); return { pos: c.p.clone().addScaledVector(dir, -7).addScaledVector(side, 2.5).add(new T.Vector3(0, 1.8, 0)), tgt: c.p.clone() }; }
+    function focusCross(c, manual) { R.xi = B.crossings.indexOf(c); R.sel = { kind: 'cross', c, p: c.p.clone() }; renderAtt(); groundTo(Math.min(set.ground, 0.15)); const q = crossPose(c); return manual ? flyRT(q.pos, q.tgt) : fly(q.pos, q.tgt, 1800); }
+    function nextClash(dir) { if (!B.clashes.length) return; R.ci = ((R.ci + dir) % B.clashes.length + B.clashes.length) % B.clashes.length; focusClash(B.clashes[R.ci], true); }
+    function nextCross(dir) { if (!B.crossings.length) return; R.xi = (((R.xi == null ? -1 : R.xi) + dir) % B.crossings.length + B.crossings.length) % B.crossings.length; focusCross(B.crossings[R.xi], true); }
+    /* ----- tunnel walk (advances on the film clock) ----- */
+    function startWalk(P) { if (P.pts.length < 2) return; R.walk = { P, s: 0 }; ctl.enabled = false; sp.style.display = ''; groundTo(0.12); selPath(P); }
     function endWalk() { R.walk = null; sp.style.display = 'none'; ctl.enabled = true; }
-    // ---------- cinematic tour ----------
-    async function tour(rec) {
-      stopTour(); endWalk(); help.style.display = 'none'; pan.style.display = 'none'; const my = R.tour = { rec, alive: true }; const live = () => R && R.tour === my && my.alive;
-      bar.classList.add('dim'); if (rec) startRec(true);
-      const c = B.box.c, nets = Object.keys(B.lenBy).filter(d => AR[d]);
-      const totals = nets.map(d => AR[d] + ' ' + fmtL(B.lenBy[d])).join(' · ');
-      // 1) where is the project
-      R.sel = null; B.ground.material.opacity = 0.95; B.outer.material.opacity = 0.92; cam.position.set(c.x, sz * 3 + 250, c.z + sz * 0.6 + 60); ctl.target.set(c.x, 0, c.z);
-      R.tcard = { a: R.title, b: (R.place && set.place ? '📍 ' + R.place + ' · ' : '') + new Date().toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' }), t: performance.now() };
-      await fly(new T.Vector3(c.x, sz * 1.1 + 60, c.z + sz * 0.9 + 30), new T.Vector3(c.x, 0, c.z), 5500); if (!live()) return; R.tcard = null;
-      // 2) overview orbit above ground
-      R.cap = 'نظرة عامة على المشروع: ' + totals; await orbit(new T.Vector3(c.x, 0, c.z), sz * 0.85 + 20, sz * 0.55 + 15, Math.PI * 0.5, Math.PI * 0.95, 6500); if (!live()) return;
-      // 3) under the ground
-      R.cap = 'بننزل تحت الأرض: كل شبكة على عمقها الحقيقي، والنقط المنورة هي اتجاه السريان'; groundTo(0.15, 2200);
-      await fly(new T.Vector3(c.x + sz * 0.45, -B.box.depth * 0.3, c.z + sz * 0.5), new T.Vector3(c.x, -B.box.depth * 0.55, c.z), 3500); if (!live()) return;
-      await orbit(new T.Vector3(c.x, -B.box.depth * 0.5, c.z), sz * 0.55 + 6, B.box.depth * 0.2, Math.atan2(sz * 0.5, sz * 0.45), Math.atan2(sz * 0.5, sz * 0.45) + Math.PI * 0.55, 6000); if (!live()) return;
-      // 4) every clash (errors first, up to 8)
-      const list = B.clashes.slice().sort((a, b) => (a.r.sev === 'err' ? 0 : 1) - (b.r.sev === 'err' ? 0 : 1)).slice(0, 8);
-      if (list.length) { R.cap = 'فحص التعارضات: ⛔ ' + B.counts.err + ' تعارض · ⚠️ ' + B.counts.warn + ' تنبيه'; await wait(1800); if (!live()) return; }
-      for (const k of list) { R.cap = ''; await focusClash(k); if (!live()) return; const a0 = Math.atan2(cam.position.z - k.pos.z, cam.position.x - k.pos.x), rad = Math.hypot(cam.position.x - k.pos.x, cam.position.z - k.pos.z); R.focus = k; await orbit(k.pos, rad, cam.position.y - k.pos.y, a0, a0 + Math.PI * 0.6, 5200); R.focus = null; if (!live()) return; }
-      R.sel = null;
-      // 5) tunnel beside the longest line
-      const P = B.paths.slice().sort((a, b) => b.L - a.L)[0];
-      if (P) { R.cap = 'جولة في نفق جنب ' + (AR[P.d] || '') + ' ' + (P.id || P.l.name); startWalk(P); R.walk.speed = Math.max(3, P.L3 / 9); const t1 = performance.now(); while (live() && R.walk && R.walk.s < R.walk.P.L3 - 0.5 && performance.now() - t1 < 11000) await wait(100); endWalk(); if (!live()) return; }
-      // 6) summary
-      R.cap = ''; R.sel = null; groundTo(0.55, 2500); await fly(new T.Vector3(c.x + sz * 0.7, sz * 0.7 + 25, c.z + sz * 0.9), new T.Vector3(c.x, -1, c.z), 3500); if (!live()) return;
-      R.tcard = { a: 'الملخص', b: totals + (B.clashes.length ? '  ·  ⛔ ' + B.counts.err + ' تعارض  ·  ⚠️ ' + B.counts.warn + ' تنبيه' : '  ·  ✅ مفيش تعارضات'), t: performance.now() };
-      await wait(4500); R.tcard = null; if (!live()) return;
-      R.tour = null; bar.classList.remove('dim'); if (rec) stopRec(); }
-    function stopTour() { if (!R.tour) return; const was = R.tour; R.tour = null; was.alive = false; R.flyTo = null; R.tcard = null; R.cap = ci.value; R.focus = null; bar.classList.remove('dim'); if (R.walk) endWalk(); if (was.rec && R.rec) stopRec(); }
-    // ---------- recording ----------
-    function startRec(auto) { if (R.rec) return; const w = cv.width, h = cv.height; const rc = document.createElement('canvas'); rc.width = w - w % 2; rc.height = h - h % 2; const rx = rc.getContext('2d'); const st = rc.captureStream(30);
+
+    /* ----- the film: chapters built from the data ----- */
+    function chapters() {
+      const nets = Object.keys(B.lenBy).filter(d => AR[d]); const P0 = B.paths.slice().sort((a, b) => b.L - a.L)[0];
+      const xs = B.crossings.slice().sort((a, b) => a.gap - b.gap).slice(0, 8); const cls = B.clashes.filter(c => !/^(WUNDER|VGAP|XNOLV|XCABLE|XOK)$/.test(c.r.code)).sort((a, b) => (a.r.sev === 'err' ? 0 : 1) - (b.r.sev === 'err' ? 0 : 1)).slice(0, 6);
+      const L = [
+        { t: 'مكان المشروع', run: async () => { R.sel = null; renderAtt(); B.ground.material.opacity = 0.95; B.outer.material.opacity = 0.92; cam.position.set(C0.x, sz * 3 + 250, C0.z + sz * 0.6 + 60); ctl.target.set(C0.x, 0, C0.z);
+            R.tcard = { a: R.title, b: (R.place && set.place ? '📍 ' + R.place + ' · ' : '') + 'الخريطة: ' + (GV.baseName ? GV.baseName() : ''), t: performance.now() }; await fly(new T.Vector3(C0.x, sz * 1.1 + 60, C0.z + sz * 0.9 + 30), new T.Vector3(C0.x, 0, C0.z), 6000); R.tcard = null; } },
+        { t: 'الشبكات الموجودة', run: async () => { for (const d of nets) { R.cap = '● ' + depthLine(d); await (nets.indexOf(d) === 0 ? orbit(new T.Vector3(C0.x, 0, C0.z), sz * 0.85 + 20, sz * 0.5 + 12, Math.PI * 0.5, Math.PI * 0.5 + 0.9 / nets.length, 4200) : orbit(new T.Vector3(C0.x, 0, C0.z), sz * 0.85 + 20, sz * 0.5 + 12, Math.PI * 0.5 + 0.9 * nets.indexOf(d) / nets.length, Math.PI * 0.5 + 0.9 * (nets.indexOf(d) + 1) / nets.length, 4200)); } } },
+        { t: 'تحت الأرض — القطاع', run: async () => { groundTo(0.12, 2000); R.cap = 'تحت الأرض: الخط الأصفر هو القطاع — شوف لوحة القطاع على الجنب: كل شبكة على عمقها ومين فوق مين'; if (!P0) return; const a = P0.pts[0], b = P0.pts[P0.pts.length - 1]; const dir = b.clone().sub(a); dir.y = 0; dir.normalize(); const side = new T.Vector3(-dir.z, 0, dir.x);
+            await fly(a.clone().addScaledVector(dir, -8).addScaledVector(side, 3).setY(0.5), a.clone().setY(a.y), 3000); const n = 6; for (let i = 1; i <= n; i++) { const q = B.at(P0, P0.L3 * i / n); await fly(q.clone().addScaledVector(dir, -8).addScaledVector(side, 3).setY(0.5), q.clone(), 2600); } } },
+        { t: 'التقاطعات', skip: !xs.length, run: async () => { for (const c of xs) { R.cap = (AR[c.top.s.d] || '') + ' ' + (c.top.s.path.id || '') + ' فوق ' + (AR[c.bot.s.d] || '') + ' ' + (c.bot.s.path.id || '') + ' — الفاصل ' + gapTxt2(c.gap) + (c.gap < 0.3 ? ' ⛔' : '') + (c.est ? ' (فيه عمق تقديري)' : ''); await focusCross(c); const q = crossPose(c); const a0 = Math.atan2(q.pos.z - c.p.z, q.pos.x - c.p.x), rad = Math.hypot(q.pos.x - c.p.x, q.pos.z - c.p.z); await orbit(c.p, rad, q.pos.y - c.p.y, a0, a0 + 0.5, 3500); } } },
+        { t: 'التعارضات', skip: !cls.length, run: async () => { for (const c of cls) { R.cap = (c.r.sev === 'err' ? '⛔ ' : '⚠️ ') + c.r.msg; await focusClash(c); const a0 = Math.atan2(cam.position.z - c.pos.z, cam.position.x - c.pos.x), rad = Math.hypot(cam.position.x - c.pos.x, cam.position.z - c.pos.z); await orbit(c.pos, rad, cam.position.y - c.pos.y, a0, a0 + 0.6, 4200); } } },
+        { t: 'نفق جنب ' + (P0 ? (AR[P0.d] || '') : 'الخط'), skip: !P0, run: async () => { R.cap = 'نفق جنب ' + (AR[P0.d] || '') + ' ' + (P0.id || P0.l.name) + (P0.v != null ? ' — السرعة ' + P0.v.toFixed(2) + ' م/ث' : ''); startWalk(P0); R.walk.speed = Math.max(3, P0.L3 / 10); while (R.walk && R.walk.s < P0.L3 - 0.3) await waitV(200); endWalk(); } },
+        { t: 'الملخص', run: async () => { R.cap = ''; R.sel = null; renderAtt(); groundTo(0.5, 2500); await fly(new T.Vector3(C0.x + sz * 0.7, sz * 0.7 + 25, C0.z + sz * 0.9), new T.Vector3(C0.x, -1, C0.z), 3500);
+            R.tcard = { a: 'الملخص', b: nets.map(depthLine).join('  ·  ') + '  ·  ✚ ' + B.crossings.length + ' تقاطع  ·  ⛔ ' + B.counts.err + ' تعارض  ·  ⚠️ ' + B.counts.warn + ' تنبيه', t: performance.now() }; await waitV(6000); R.tcard = null; } }
+      ]; return L.filter(c => !c.skip); }
+    async function startTour(i) { endWalk(); help.style.display = 'none'; pan.style.display = 'none'; const my = R.tour = { i, alive: true, jump: null }; R.paused = false; ctl.enabled = false; if (recC.checked) startRec(); updPlay();
+      while (my.alive && my.i < CH.length) { const c = CH[my.i]; updPlay(); R.chTitle = (my.i + 1) + '/' + CH.length + ' · ' + c.t; R.chT = performance.now(); R.cap = '';
+        try { await c.run(); } catch (e) { if (e !== SKIP) { console.error(e); break; } }
+        if (!my.alive) return; if (my.jump != null) { my.i = my.jump; my.jump = null; continue; } my.i++; }
+      if (R.tour === my) { R.tour = null; R.chTitle = ''; R.cap = ''; ctl.enabled = true; updPlay(); if (R.rec && recC.checked) stopRec(); } }
+    function gotoCh(i) { if (!R.tour) return startTour(i); R.tour.jump = i; R.paused = false; R.rt = null; ctl.enabled = false; endWalk(); R.tcard = null; const as = R.anims; R.anims = []; as.forEach(a => a.rej(SKIP)); updPlay(); }
+    function pauseTour() { if (!R.tour || R.paused) return; R.paused = true; R.pose = { pos: cam.position.clone(), tgt: ctl.target.clone() }; ctl.enabled = true; updPlay(); }
+    function resume() { if (!R.paused) return; const q = R.pose; ctl.enabled = false; flyRT(q.pos, q.tgt, 700).then(() => { R.paused = false; updPlay(); }); }
+
+    /* ----- recording (3D + HUD + map + section composed) ----- */
+    function startRec() { if (R.rec) return; const w = cv.width, h = cv.height; const rc = document.createElement('canvas'); rc.width = w - w % 2; rc.height = h - h % 2; const rx = rc.getContext('2d'); const st = rc.captureStream(30);
       const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']; const mt = types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)); if (!mt) return GV.showMsg('المتصفح ده مش بيدعم تسجيل الفيديو');
       const mr = new MediaRecorder(st, { mimeType: mt, videoBitsPerSecond: 10e6 }); const chunks = []; mr.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
       mr.onstop = async () => { const blob = new Blob(chunks, { type: mt }); const ext = /mp4/.test(mt) ? 'mp4' : 'webm'; await GV.saveFile((R && R.title || 'عرض ثلاثي') + '_' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.' + ext, new Uint8Array(await blob.arrayBuffer())); GV.toast('✅ اتحفظ الفيديو (' + ext + ')', 5000); };
-      R.rec = { mr, rc, rx, t: performance.now() }; mr.start(500); rb.classList.add('rec'); rb.querySelector('small').textContent = 'وقّف'; trb.disabled = true; }
-    function stopRec() { if (!R.rec) return; R.rec.mr.stop(); R.rec = null; rb.classList.remove('rec'); rb.querySelector('small').textContent = 'سجّل الشاشة'; trb.disabled = false; }
-    // ---------- HUD (drawn on a canvas → identical on screen and in the video) ----------
-    const fmtL = m => m >= 1000 ? (m / 1000).toFixed(2) + ' كم' : Math.round(m) + ' م';
-    const mini = (() => { const c = document.createElement('canvas'); c.width = c.height = 360; const x = c.getContext('2d'); const bx = B.box, k = 320 / Math.max(bx.x1 - bx.x0, bx.z1 - bx.z0); const mx = X0 => 20 + (X0 - bx.x0) * k, mz = Z0 => 20 + (Z0 - bx.z0) * k; x.lineCap = 'round';
-      B.paths.forEach(P => { x.strokeStyle = hex(COL[P.d] || 0xffffff); x.lineWidth = /sewer|storm/.test(P.d) ? 3 : 2; x.beginPath(); P.pts.forEach((p, i) => i ? x.lineTo(mx(p.x), mz(p.z)) : x.moveTo(mx(p.x), mz(p.z))); x.stroke(); });
-      B.clashes.forEach(c => { x.fillStyle = hex(c.col); x.beginPath(); x.arc(mx(c.pos.x), mz(c.pos.z), 5, 0, 7); x.fill(); }); return { c, mx, mz }; })();
+      R.rec = { mr, rc, rx, t: performance.now() }; mr.start(500); rb.classList.add('rec'); rb.querySelector('small').textContent = 'وقّف'; }
+    function stopRec() { if (!R.rec) return; R.rec.mr.stop(); R.rec = null; rb.classList.remove('rec'); rb.querySelector('small').textContent = 'سجّل'; }
+
+    /* ----- live cross-section through the probe, perpendicular to the view ----- */
+    const fwd = new T.Vector3(), rgt = new T.Vector3();
+    function section(F) { cam.getWorldDirection(fwd); fwd.y = 0; if (fwd.lengthSq() < 1e-6) fwd.set(0, 0, -1); fwd.normalize(); rgt.set(-fwd.z, 0, fwd.x); const W = 7; const out = [];
+      B.segs.forEach(sg => { if (R.hidden && R.hidden[sg.d]) return; const da = (sg.a.x - F.x) * fwd.x + (sg.a.z - F.z) * fwd.z, db = (sg.b.x - F.x) * fwd.x + (sg.b.z - F.z) * fwd.z; if (da * db > 0 || da === db) return; const t = da / (da - db); const p = sg.a.clone().lerp(sg.b, t); const off = (p.x - F.x) * rgt.x + (p.z - F.z) * rgt.z; if (Math.abs(off) > W) return; const gy = sg.ga + t * (sg.gb - sg.ga); out.push({ sg, p, off, gy, cy: p.y, P: sg.path }); });
+      const seen = new Map(); out.forEach(o => { const k = o.P; if (!seen.has(k) || Math.abs(o.off) < Math.abs(seen.get(k).off)) seen.set(k, o); }); return { items: [...seen.values()].sort((a, b) => b.cy - a.cy), W, fwd: fwd.clone(), rgt: rgt.clone() }; }
+    function drawSection(c, w, h, sec, s) { c.clearRect(0, 0, w, h); c.fillStyle = '#071421'; c.fillRect(0, 0, w, h); const W = sec.W; const it = sec.items; const gy0 = it.length ? it.reduce((a, o) => a + o.gy, 0) / it.length : 0;
+      let Dm = 2.5; it.forEach(o => { Dm = Math.max(Dm, o.gy - o.cy + o.P.r0 + 0.6); }); Dm = Math.ceil(Dm * 2) / 2; const L = 46 * s, Rr = w - 14 * s, Tp = 26 * s, Bt = h - 22 * s; const X0 = off => L + (Rr - L) * (off + W) / (2 * W), Y0 = dep => Tp + (Bt - Tp) * dep / Dm; const pxm = (Bt - Tp) / Dm;
+      // soil
+      const g = c.createLinearGradient(0, Tp, 0, Bt); g.addColorStop(0, '#5c4a32'); g.addColorStop(1, '#2a1e12'); c.fillStyle = g; c.fillRect(L, Tp, Rr - L, Bt - Tp); c.fillStyle = '#3a3a3d'; c.fillRect(L, Tp, Rr - L, Math.max(2, 0.12 * pxm));
+      c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = 1; c.font = Math.round(10 * s) + 'px Tahoma'; c.fillStyle = '#94a3b8'; c.textAlign = 'right'; c.textBaseline = 'middle'; const stp = Dm > 6 ? 1 : 0.5;
+      for (let d = 0; d <= Dm + 1e-6; d += stp) { const y = Y0(d); c.beginPath(); c.moveTo(L, y); c.lineTo(Rr, y); c.stroke(); c.fillText(d.toFixed(stp < 1 ? 1 : 0) + ' م', L - 4 * s, y); }
+      for (let o = -W; o <= W; o += 1) { const x = X0(o); c.beginPath(); c.moveTo(x, Bt); c.lineTo(x, Bt + 3 * s); c.stroke(); }
+      c.strokeStyle = '#facc15'; c.lineWidth = 2 * s; c.beginPath(); c.moveTo(L, Tp); c.lineTo(Rr, Tp); c.stroke(); c.fillStyle = '#facc15'; c.textAlign = 'left'; c.font = 'bold ' + Math.round(11 * s) + 'px Tahoma'; c.fillText('سطح الأرض' + (B.datum != null ? ' (' + (gy0 + B.datum).toFixed(2) + ')' : ''), L + 4 * s, Tp - 10 * s);
+      c.setLineDash([4 * s, 4 * s]); c.strokeStyle = 'rgba(250,204,21,.5)'; c.lineWidth = 1; c.beginPath(); c.moveTo(X0(0), Tp); c.lineTo(X0(0), Bt); c.stroke(); c.setLineDash([]);
+      c.textAlign = 'center'; c.fillStyle = '#94a3b8'; c.font = Math.round(10 * s) + 'px Tahoma'; c.fillText('← ' + W + ' م     المسافة يمين وشمال النقطة     ' + W + ' م →', (L + Rr) / 2, h - 8 * s);
+      if (!it.length) { c.fillStyle = '#cbd5e1'; c.font = Math.round(12 * s) + 'px Tahoma'; c.fillText('مفيش شبكات بيقطعها القطاع هنا — قرّب من الخطوط', (L + Rr) / 2, (Tp + Bt) / 2); return; }
+      const lab = []; it.forEach((o, i) => { const dep = o.gy - o.cy; const x = X0(o.off), y = Y0(dep); const rp = Math.max(4 * s, o.P.r0 * pxm); const col = hex(COL[o.P.d] || 0xffffff);
+        c.beginPath(); c.arc(x, y, rp, 0, 7); if (o.P.est) { c.setLineDash([3 * s, 3 * s]); c.strokeStyle = col; c.lineWidth = 2 * s; c.stroke(); c.setLineDash([]); c.fillStyle = col + '44'; c.fill(); } else { c.fillStyle = col; c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1; c.stroke(); }
+        const inv = o.gy - (o.cy - o.P.r0); lab.push({ x, y, rp, col, t: (AR[o.P.d] || '') + (o.P.dia ? ' Ø' + o.P.dia : '') + ' · قاع ' + inv.toFixed(2) + ' م' + (o.P.est ? ' (تقديري)' : ''), o }); });
+      // vertical gaps between neighbours (sorted top → bottom)
+      for (let i = 1; i < it.length; i++) { const A = it[i - 1], Bq = it[i]; const gap = (A.cy - A.P.r0) - (Bq.cy + Bq.P.r0); const xa = X0(A.off), xb = X0(Bq.off); if (Math.abs(A.off - Bq.off) > 3) continue; const x = (xa + xb) / 2 + 18 * s; const y1 = Y0(A.gy - A.cy + A.P.r0), y2 = Y0(Bq.gy - Bq.cy - Bq.P.r0); c.strokeStyle = gap < 0.3 ? '#ff4d6d' : '#e2e8f0'; c.lineWidth = 1.3 * s; c.beginPath(); c.moveTo(x, y1); c.lineTo(x, y2); c.stroke(); [y1, y2].forEach(yy => { c.beginPath(); c.moveTo(x - 4 * s, yy); c.lineTo(x + 4 * s, yy); c.stroke(); }); c.fillStyle = gap < 0.3 ? '#ff4d6d' : '#fff'; c.font = 'bold ' + Math.round(11 * s) + 'px Tahoma'; c.textAlign = 'left'; c.fillText('↕ ' + gapTxt2(gap), x + 6 * s, (y1 + y2) / 2); }
+      // labels on the side, no overlap
+      c.font = 'bold ' + Math.round(11 * s) + 'px Tahoma'; let lastY = -1e9; lab.sort((a, b) => a.y - b.y).forEach(l => { let ly = Math.max(l.y, lastY + 16 * s); lastY = ly; const right = l.x < (L + Rr) / 2; const lx = right ? Math.min(Rr - 4 * s, l.x + l.rp + 70 * s) : Math.max(L + 4 * s, l.x - l.rp - 70 * s); c.strokeStyle = l.col; c.lineWidth = 1; c.beginPath(); c.moveTo(l.x, l.y); c.lineTo(lx, ly); c.stroke(); c.textAlign = right ? 'right' : 'left'; const tw = c.measureText(l.t).width + 8 * s; c.fillStyle = 'rgba(7,20,33,.85)'; c.fillRect(right ? lx - tw : lx, ly - 8 * s, tw, 16 * s); c.fillStyle = l.col; c.fillText(l.t, right ? lx - 4 * s : lx + 4 * s, ly); }); }
+    /* ----- 2D map on the open basemap ----- */
+    const MB = { cv: document.createElement('canvas') };
+    function mapView() { const bx = B.box, m = 0.25 * sz + 8; return { x0: bx.x0 - m, x1: bx.x1 + m, z0: bx.z0 - m, z1: bx.z1 + m }; }
+    function drawMapBase() { const V = mapView(); const N = 600; const c = MB.cv; c.width = c.height = N; const x = c.getContext('2d'); x.fillStyle = '#0c1a22'; x.fillRect(0, 0, N, N); const k = N / Math.max(V.x1 - V.x0, V.z1 - V.z0); MB.k = k; MB.V = V;
+      const mos = B.B0.mos; if (mos) { const a = B.XZ([mos.bb[0], mos.bb[3]]), b = B.XZ([mos.bb[2], mos.bb[1]]); x.drawImage(mos.cv, (a[0] - V.x0) * k, (a[1] - V.z0) * k, (b[0] - a[0]) * k, (b[1] - a[1]) * k); x.fillStyle = 'rgba(6,18,29,.25)'; x.fillRect(0, 0, N, N); }
+      x.lineCap = 'round'; B.paths.forEach(P => { x.strokeStyle = '#000'; x.lineWidth = 6; x.globalAlpha = 0.5; x.beginPath(); P.pts.forEach((p, i) => i ? x.lineTo((p.x - V.x0) * k, (p.z - V.z0) * k) : x.moveTo((p.x - V.x0) * k, (p.z - V.z0) * k)); x.stroke(); x.globalAlpha = 1; x.strokeStyle = hex(COL[P.d] || 0xffffff); x.lineWidth = 3.5; if (P.est) x.setLineDash([8, 6]); x.stroke(); x.setLineDash([]); });
+      B.crossings.forEach(c2 => { x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc((c2.p.x - V.x0) * k, (c2.p.z - V.z0) * k, 6, 0, 7); x.stroke(); });
+      B.clashes.forEach(c2 => { x.fillStyle = hex(c2.col); x.beginPath(); x.arc((c2.pos.x - V.x0) * k, (c2.pos.z - V.z0) * k, 6, 0, 7); x.fill(); }); }
+    drawMapBase();
+    function drawMap(c, w, h, s, F) { c.clearRect(0, 0, w, h); const N = MB.cv.width, sc = Math.min(w, h) / N, ox = (w - N * sc) / 2, oy = (h - N * sc) / 2; c.drawImage(MB.cv, ox, oy, N * sc, N * sc); const V = MB.V, k = MB.k * sc; const P = (X, Z) => [ox + (X - V.x0) * k, oy + (Z - V.z0) * k]; MB.toXZ = (px, py) => [(px - ox) / k + V.x0, (py - oy) / k + V.z0];
+      // section line
+      const a = P(F.x - sec0.rgt.x * sec0.W, F.z - sec0.rgt.z * sec0.W), b = P(F.x + sec0.rgt.x * sec0.W, F.z + sec0.rgt.z * sec0.W); c.strokeStyle = '#fde047'; c.lineWidth = 3 * s; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
+      // camera + view cone
+      const cp = P(cam.position.x, cam.position.z), f = P(F.x, F.z); const ang = Math.atan2(f[1] - cp[1], f[0] - cp[0]); c.fillStyle = 'rgba(253,224,71,.18)'; c.beginPath(); c.moveTo(cp[0], cp[1]); c.arc(cp[0], cp[1], 60 * s, ang - 0.45, ang + 0.45); c.closePath(); c.fill();
+      c.fillStyle = '#fde047'; c.strokeStyle = '#000'; c.lineWidth = 2; c.beginPath(); c.arc(cp[0], cp[1], 7 * s, 0, 7); c.fill(); c.stroke(); c.font = 'bold ' + Math.round(11 * s) + 'px Tahoma'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText('انت هنا', cp[0], cp[1] - 14 * s);
+      c.fillStyle = '#fff'; c.font = 'bold ' + Math.round(12 * s) + 'px Tahoma'; c.fillText('N ▲', w - 22 * s, 16 * s);
+      // scale bar
+      const sm = [5, 10, 20, 50, 100, 200, 500].find(v => v * k > 50 * s) || 500; c.fillStyle = '#fff'; c.fillRect(10 * s, h - 14 * s, sm * k, 3 * s); c.textAlign = 'left'; c.font = Math.round(10 * s) + 'px Tahoma'; c.fillText(sm + ' م', 10 * s, h - 22 * s); }
+    mapCv.addEventListener('click', e => { if (!MB.toXZ) return; const r = mapCv.getBoundingClientRect(); const px = (e.clientX - r.left) * mapCv.width / r.width, py = (e.clientY - r.top) * mapCv.height / r.height; const [x, z] = MB.toXZ(px, py); pauseTour(); endWalk(); const t = new T.Vector3(x, -1.2, z); const d = cam.position.clone().sub(ctl.target); d.y = 0; if (d.lengthSq() < 1) d.set(6, 0, 6); d.setLength(9); flyRT(t.clone().add(d).setY(Math.max(cam.position.y, 1.5)), t); });
+
+    /* ----- HUD over the 3D view ----- */
     const v3 = new T.Vector3(); const proj = p => { v3.copy(p).project(cam); return v3.z < 1 ? [(v3.x + 1) / 2, (1 - v3.y) / 2] : null; };
     const rr = (c, x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
-    const panel = (c, x, y, w, h, s, accent) => { c.save(); c.fillStyle = 'rgba(6,18,29,.72)'; rr(c, x, y, w, h, 10 * s); c.fill(); c.strokeStyle = accent || 'rgba(103,232,249,.55)'; c.lineWidth = 1.2 * s; c.stroke(); c.strokeStyle = accent || '#67e8f9'; c.lineWidth = 2.5 * s; const L = 14 * s; [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]].forEach(([a, b, dx, dy]) => { c.beginPath(); c.moveTo(a, b + dy * L); c.lineTo(a, b); c.lineTo(a + dx * L, b); c.stroke(); }); c.restore(); };
-    const F = (s, px, b) => (b ? 'bold ' : '') + Math.round(px * s) + 'px "Segoe UI", Tahoma, system-ui, sans-serif';
+    const Fn = (s, px, b) => (b ? 'bold ' : '') + Math.round(px * s) + 'px "Segoe UI", Tahoma, system-ui, sans-serif';
     const wrapTxt = (c, t, maxW) => { const out = []; let line = ''; String(t).split(' ').forEach(w => { const tt = line ? line + ' ' + w : w; if (c.measureText(tt).width > maxW && line) { out.push(line); line = w; } else line = tt; }); if (line) out.push(line); return out; };
-    function hud(c, w, h, now) {
-      c.clearRect(0, 0, w, h); const s = Math.max(0.6, Math.min(w, h * 16 / 9) / 1280); c.direction = 'rtl'; c.textBaseline = 'middle';
-      const time = (now - R.t0) / 1000;
-      // labels in the scene: pipes nearby
-      if (set.labels && !R.tcard) { const cand = []; B.paths.forEach(P => { if (P.L < 3 || (R.hidden && R.hidden[P.d])) return; const m = P.pts[Math.floor(P.pts.length / 2)].clone(); if (P.pts.length === 2) m.lerpVectors(P.pts[0], P.pts[1], 0.5); const d = m.distanceTo(cam.position); cand.push({ P, m, d }); }); cand.sort((a, b) => a.d - b.d);
-        let n = 0; const used = []; c.font = F(s, 13); for (const o of cand) { if (n >= 7 || o.d > sz * 1.4 + 40) break; const pp = proj(o.m); if (!pp) continue; const X0 = pp[0] * w, Y0 = pp[1] * h; if (X0 < 0 || X0 > w || Y0 < 0 || Y0 > h) continue;
-          const t = (AR[o.P.d] || '') + (o.P.dia ? ' Ø' + o.P.dia : '') + (o.P.id ? ' · ' + o.P.id : '') + ' · عمق ' + Math.max(0, -o.m.y).toFixed(1) + 'م'; const tw = c.measureText(t).width + 16 * s; const lx = X0, ly = Y0 - 46 * s;
-          if (used.some(u => Math.abs(u[0] - lx) < (u[2] + tw) / 2 && Math.abs(u[1] - ly) < 26 * s)) continue; used.push([lx, ly, tw]); n++;
-          c.strokeStyle = hex(COL[o.P.d]); c.lineWidth = 1.3 * s; c.beginPath(); c.moveTo(X0, Y0); c.lineTo(lx, ly + 11 * s); c.stroke(); c.fillStyle = hex(COL[o.P.d]); c.beginPath(); c.arc(X0, Y0, 3 * s, 0, 7); c.fill();
-          c.fillStyle = 'rgba(6,18,29,.8)'; rr(c, lx - tw / 2, ly - 11 * s, tw, 22 * s, 6 * s); c.fill(); c.strokeStyle = hex(COL[o.P.d]); c.stroke(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(t, lx, ly); } }
-      // clash tags: small one-line tags (the full explanation shows in the card when one is opened)
-      if (!R.tcard) { const L = B.clashes.map(k => ({ k, d: k.pos.distanceTo(cam.position) })).sort((a, b) => a.d - b.d).slice(0, 6); const used2 = [];
-        L.forEach(({ k }) => { if (R.hidden && k.two.some(o => R.hidden[o.s.d])) return; if (R.sel && R.sel.k === k) return; const pp = proj(k.pos); if (!pp) return; const X0 = pp[0] * w, Y0 = pp[1] * h; if (X0 < 0 || X0 > w || Y0 < 0 || Y0 > h) return;
-          c.font = F(s, 12.5, true); const t1 = (k.r.sev === 'err' ? '⛔ ' : '⚠️ ') + (k.gap != null ? gapTxt(k.gap) : (TAG[k.r.code] || 'تعارض')); const tw = c.measureText(t1).width + 18 * s; const lx = X0, ly = Y0 - 58 * s;
-          if (used2.some(u => Math.abs(u[0] - lx) < (u[2] + tw) / 2 + 4 * s && Math.abs(u[1] - ly) < 28 * s)) return; used2.push([lx, ly, tw]);
-          c.strokeStyle = hex(k.col); c.lineWidth = 1.4 * s; c.beginPath(); c.moveTo(X0, Y0); c.lineTo(lx, ly + 12 * s); c.stroke();
-          c.fillStyle = 'rgba(40,4,10,.85)'; rr(c, lx - tw / 2, ly - 12 * s, tw, 24 * s, 12 * s); c.fill(); c.strokeStyle = hex(k.col); c.stroke(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(t1, lx, ly); }); }
-      // title (top right)
-      c.textAlign = 'right'; c.font = F(s, 22, true); const tw = Math.max(c.measureText(R.title).width, 220 * s) + 36 * s; panel(c, w - tw - 16 * s, 14 * s, tw, 64 * s, s); c.fillStyle = '#fff'; c.fillText(R.title, w - 34 * s, 38 * s);
-      c.font = F(s, 12); c.fillStyle = '#7dd3fc'; c.fillText(((R.place && set.place) ? '📍 ' + R.place + '  ·  ' : '') + 'عرض ثلاثي تحت الأرض', w - 34 * s, 62 * s);
-      // stats (right)
-      const nets = Object.keys(B.lenBy).filter(d => AR[d]); const sy = 90 * s, sh = (52 + nets.length * 26 + 40) * s, swd = 250 * s; panel(c, w - swd - 16 * s, sy, swd, sh, s);
-      c.font = F(s, 13, true); c.fillStyle = '#67e8f9'; c.fillText('أطوال الشبكات', w - 34 * s, sy + 20 * s); const mxL = Math.max(1, ...nets.map(d => B.lenBy[d]));
-      nets.forEach((d, i) => { const y = sy + (46 + i * 26) * s; c.fillStyle = hex(COL[d]); c.font = F(s, 12, true); c.textAlign = 'right'; c.fillText(AR[d], w - 34 * s, y); c.textAlign = 'left'; c.fillStyle = '#e2e8f0'; c.font = F(s, 12); c.fillText(fmtL(B.lenBy[d]), w - swd + 2 * s, y);
-        const bl = swd - 190 * s, bx0 = w - swd + 70 * s, bwid = bl * B.lenBy[d] / mxL; c.fillStyle = 'rgba(255,255,255,.08)'; c.fillRect(bx0, y - 4 * s, bl, 8 * s); c.fillStyle = hex(COL[d]); c.fillRect(bx0 + bl - bwid, y - 4 * s, bwid, 8 * s); });
-      c.textAlign = 'right'; const cy = sy + sh - 22 * s; c.font = F(s, 13, true); c.fillStyle = B.counts.err ? '#ff4d6d' : '#4ade80'; c.fillText(B.clashes.length ? '⛔ ' + B.counts.err + ' تعارض   ⚠️ ' + B.counts.warn + ' تنبيه' : '✅ مفيش تعارضات', w - 34 * s, cy);
-      // depth gauge (left)
-      const gx = 26 * s, gy = 120 * s, gh = 220 * s; panel(c, gx - 10 * s, gy - 30 * s, 74 * s, gh + 56 * s, s); c.textAlign = 'center'; c.font = F(s, 11, true); c.fillStyle = '#67e8f9'; c.fillText('العمق', gx + 27 * s, gy - 14 * s);
-      const D = Math.ceil(B.box.depth); const yOf = m => gy + gh * Math.min(1, Math.max(0, (m + 3) / (D + 3))); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 1 * s; c.beginPath(); c.moveTo(gx + 40 * s, gy); c.lineTo(gx + 40 * s, gy + gh); c.stroke();
-      c.font = F(s, 10); c.textAlign = 'right'; for (let m = -3; m <= D; m++) { const y = yOf(m); c.strokeStyle = m === 0 ? '#facc15' : 'rgba(255,255,255,.4)'; c.beginPath(); c.moveTo(gx + 34 * s, y); c.lineTo(gx + 46 * s, y); c.stroke(); if (m % (D > 6 ? 2 : 1) === 0) { c.fillStyle = m === 0 ? '#facc15' : '#cbd5e1'; c.fillText(m === 0 ? 'الأرض' : (m > 0 ? '-' : '+') + Math.abs(m), gx + 30 * s, y); } }
-      const camD = -cam.position.y; const cyy = yOf(Math.min(D, Math.max(-3, camD))); c.fillStyle = camD > 0 ? '#22d3ee' : '#fde047'; c.beginPath(); c.moveTo(gx + 48 * s, cyy); c.lineTo(gx + 58 * s, cyy - 6 * s); c.lineTo(gx + 58 * s, cyy + 6 * s); c.fill();
-      c.textAlign = 'center'; c.font = F(s, 11, true); c.fillText(camD > 0 ? 'تحت ' + camD.toFixed(1) + 'م' : 'فوق ' + (-camD).toFixed(0) + 'م', gx + 27 * s, gy + gh + 14 * s);
-      // compass (top left)
-      const az = Math.atan2(cam.position.x - ctl.target.x, cam.position.z - ctl.target.z); const ccx = 60 * s, ccy = 58 * s, cr = 30 * s; c.fillStyle = 'rgba(6,18,29,.72)'; c.beginPath(); c.arc(ccx, ccy, cr + 8 * s, 0, 7); c.fill(); c.strokeStyle = 'rgba(103,232,249,.6)'; c.lineWidth = 1.5 * s; c.stroke();
-      c.save(); c.translate(ccx, ccy); c.rotate(az); c.fillStyle = '#ef4444'; c.beginPath(); c.moveTo(0, -cr); c.lineTo(7 * s, 0); c.lineTo(-7 * s, 0); c.fill(); c.fillStyle = '#e2e8f0'; c.beginPath(); c.moveTo(0, cr); c.lineTo(7 * s, 0); c.lineTo(-7 * s, 0); c.fill(); c.font = F(s, 12, true); c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText('N', 0, -cr - 1 * s); c.restore();
-      // mini-map (bottom left)
-      const ms = 150 * s, mxp = 16 * s, myp = h - ms - 86 * s; panel(c, mxp, myp, ms, ms, s); c.save(); rr(c, mxp, myp, ms, ms, 10 * s); c.clip(); c.globalAlpha = 0.95; c.drawImage(mini.c, mxp, myp, ms, ms); c.restore();
-      const k2 = ms / 360; const px = mxp + mini.mx(cam.position.x) * k2, pz = myp + mini.mz(cam.position.z) * k2, tx = mxp + mini.mx(ctl.target.x) * k2, tz = myp + mini.mz(ctl.target.z) * k2; c.strokeStyle = '#fde047'; c.lineWidth = 2 * s; c.beginPath(); c.moveTo(Math.min(mxp + ms, Math.max(mxp, px)), Math.min(myp + ms, Math.max(myp, pz))); c.lineTo(tx, tz); c.stroke(); c.fillStyle = '#fde047'; c.beginPath(); c.arc(Math.min(mxp + ms, Math.max(mxp, px)), Math.min(myp + ms, Math.max(myp, pz)), 5 * s, 0, 7); c.fill();
-      // legend (bottom right)
-      const lg = Object.keys(B.byDisc).filter(d => AR[d] && !(R.hidden && R.hidden[d])); c.font = F(s, 12, true); let lw = 20 * s; lg.forEach(d => lw += c.measureText(AR[d]).width + 30 * s); if (B.clashes.length) lw += 70 * s; const lx0 = w - lw - 16 * s, ly0 = h - 120 * s; panel(c, lx0, ly0, lw, 30 * s, s); let xx = w - 26 * s; c.textAlign = 'right';
-      lg.forEach(d => { c.fillStyle = hex(COL[d]); c.beginPath(); c.arc(xx - 5 * s, ly0 + 15 * s, 5 * s, 0, 7); c.fill(); c.fillStyle = '#fff'; c.fillText(AR[d], xx - 14 * s, ly0 + 15 * s); xx -= c.measureText(AR[d]).width + 30 * s; }); if (B.clashes.length) { c.fillStyle = '#ff1f3d'; c.beginPath(); c.arc(xx - 5 * s, ly0 + 15 * s, 5 * s, 0, 7); c.fill(); c.fillStyle = '#fff'; c.fillText('تعارض', xx - 14 * s, ly0 + 15 * s); }
-      // selected element card (with leader)
-      if (R.sel && !R.tcard) { const S0 = R.sel; c.font = F(s, 12); const ls2 = S0.lines.flatMap(t => wrapTxt(c, t, 300 * s)).slice(0, 8); const bw = 330 * s, bh = (40 + ls2.length * 19) * s, bx = 90 * s, by = 120 * s; const pp = proj(S0.p);
-        if (pp) { c.strokeStyle = hex(S0.c); c.lineWidth = 1.5 * s; c.beginPath(); c.moveTo(pp[0] * w, pp[1] * h); c.lineTo(bx + bw, by + bh / 2); c.stroke(); c.fillStyle = hex(S0.c); c.beginPath(); c.arc(pp[0] * w, pp[1] * h, (4 + 2 * Math.sin(time * 5)) * s, 0, 7); c.fill(); }
-        panel(c, bx, by, bw, bh, s, hex(S0.c)); c.textAlign = 'right'; c.font = F(s, 15, true); c.fillStyle = hex(S0.c); c.fillText(S0.t, bx + bw - 14 * s, by + 20 * s); c.font = F(s, 12); c.fillStyle = '#e2e8f0'; ls2.forEach((t, i) => c.fillText(t, bx + bw - 14 * s, by + (42 + i * 19) * s)); }
-      // caption (subtitle)
-      const cap = R.walk ? (R.cap ? R.cap + ' — ' : '🚶 ') + Math.round(R.walk.s) + ' / ' + Math.round(R.walk.P.L3) + ' م · عمق ' + Math.max(0, -R.walk.cur.y).toFixed(2) + ' م' : R.cap;
-      if (cap && !R.tcard) { c.font = F(s, 20, true); c.textAlign = 'center'; const L2 = wrapTxt(c, cap, w * 0.6); L2.forEach((t, i) => { const tw2 = c.measureText(t).width + 40 * s, y = h - (150 + (L2.length - 1 - i) * 36) * s; c.fillStyle = 'rgba(0,0,0,.62)'; rr(c, w / 2 - tw2 / 2, y - 17 * s, tw2, 34 * s, 8 * s); c.fill(); c.fillStyle = '#fff'; c.fillText(t, w / 2, y); }); }
+    let sec0 = { items: [], W: 7, rgt: new T.Vector3(1, 0, 0), fwd: new T.Vector3(0, 0, -1) };
+    function hud(c, w, h, now, rec) { c.clearRect(0, 0, w, h); const s = Math.max(0.6, Math.min(w, h * 16 / 9) / 1280); c.direction = 'rtl'; c.textBaseline = 'middle'; const time = (now - R.t0) / 1000;
+      // depth tags on the pipes the section cuts (the same ones as the section panel)
+      if (set.labels && !R.tcard) { const used = []; sec0.items.slice(0, 8).forEach(o => { const pp = proj(o.p); if (!pp) return; const X0 = pp[0] * w, Y0 = pp[1] * h; if (X0 < 0 || X0 > w || Y0 < 0 || Y0 > h) return; const inv = o.gy - (o.cy - o.P.r0);
+        const t = (AR[o.P.d] || '') + (o.P.id ? ' ' + o.P.id : '') + ' · عمق ' + inv.toFixed(2) + ' م' + (o.P.est ? ' (تقديري)' : ''); c.font = Fn(s, 13, true); const tw = c.measureText(t).width + 18 * s; let ly = Y0 - 40 * s; while (used.some(u => Math.abs(u[0] - X0) < (u[2] + tw) / 2 && Math.abs(u[1] - ly) < 26 * s)) ly -= 28 * s; used.push([X0, ly, tw]);
+        const col = hex(COL[o.P.d]); c.strokeStyle = col; c.lineWidth = 1.4 * s; c.beginPath(); c.moveTo(X0, Y0); c.lineTo(X0, ly + 11 * s); c.stroke(); c.fillStyle = col; c.beginPath(); c.arc(X0, Y0, 4 * s, 0, 7); c.fill(); c.fillStyle = 'rgba(6,18,29,.85)'; rr(c, X0 - tw / 2, ly - 12 * s, tw, 24 * s, 8 * s); c.fill(); c.strokeStyle = col; c.stroke(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(t, X0, ly); }); }
+      // clash tags
+      if (!R.tcard) { const used2 = []; B.clashes.map(k => ({ k, d: k.pos.distanceTo(cam.position) })).sort((a, b) => a.d - b.d).slice(0, 5).forEach(({ k }) => { if (R.hidden && k.two.some(o => R.hidden[o.s.d])) return; const pp = proj(k.pos); if (!pp) return; const X0 = pp[0] * w, Y0 = pp[1] * h; if (X0 < 0 || X0 > w || Y0 < 0 || Y0 > h) return;
+        c.font = Fn(s, 12, true); const t1 = (k.r.sev === 'err' ? '⛔ ' : '⚠️ ') + (TAG[k.r.code] || 'تعارض'); const tw = c.measureText(t1).width + 16 * s; const ly = Y0 + 34 * s; if (used2.some(u => Math.abs(u[0] - X0) < (u[1] + tw) / 2 && Math.abs(u[2] - ly) < 24 * s)) return; used2.push([X0, tw, ly]); c.fillStyle = 'rgba(40,4,10,.85)'; rr(c, X0 - tw / 2, ly - 11 * s, tw, 22 * s, 11 * s); c.fill(); c.strokeStyle = hex(k.col); c.stroke(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(t1, X0, ly); }); }
+      // title + chapter (top right)
+      c.textAlign = 'right'; c.font = Fn(s, 20, true); const tw = Math.max(c.measureText(R.title).width, 200 * s) + 34 * s; c.fillStyle = 'rgba(6,18,29,.78)'; rr(c, w - tw - 14 * s, 12 * s, tw, R.chTitle ? 62 * s : 42 * s, 10 * s); c.fill(); c.fillStyle = '#fff'; c.fillText(R.title, w - 30 * s, 33 * s);
+      if (R.chTitle) { c.font = Fn(s, 13, true); c.fillStyle = '#67e8f9'; c.fillText('▶ ' + R.chTitle, w - 30 * s, 58 * s); }
+      // compass + depth of the camera (top left)
+      const az = Math.atan2(cam.position.x - ctl.target.x, cam.position.z - ctl.target.z); const ccx = 44 * s, ccy = 44 * s, cr = 24 * s; c.fillStyle = 'rgba(6,18,29,.78)'; c.beginPath(); c.arc(ccx, ccy, cr + 7 * s, 0, 7); c.fill(); c.save(); c.translate(ccx, ccy); c.rotate(az); c.fillStyle = '#ef4444'; c.beginPath(); c.moveTo(0, -cr); c.lineTo(6 * s, 0); c.lineTo(-6 * s, 0); c.fill(); c.fillStyle = '#e2e8f0'; c.beginPath(); c.moveTo(0, cr); c.lineTo(6 * s, 0); c.lineTo(-6 * s, 0); c.fill(); c.font = Fn(s, 11, true); c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText('N', 0, -cr + 9 * s); c.restore();
+      const camD = -cam.position.y; c.font = Fn(s, 12, true); c.textAlign = 'left'; c.fillStyle = camD > 0 ? '#22d3ee' : '#fde047'; c.fillText(camD > 0 ? '⬇ الكاميرا تحت الأرض ' + camD.toFixed(1) + ' م' : '⬆ الكاميرا فوق الأرض ' + (-camD).toFixed(0) + ' م', 80 * s, 44 * s);
+      // legend
+      const lg = Object.keys(B.byDisc).filter(d => AR[d] && !(R.hidden && R.hidden[d])); c.font = Fn(s, 12, true); let lw = 16 * s; lg.forEach(d => lw += c.measureText(AR[d]).width + 28 * s); const ly0 = h - 40 * s; c.fillStyle = 'rgba(6,18,29,.78)'; rr(c, w - lw - 14 * s, ly0, lw, 26 * s, 8 * s); c.fill(); let xx = w - 22 * s; c.textAlign = 'right';
+      lg.forEach(d => { c.fillStyle = hex(COL[d]); c.beginPath(); c.arc(xx - 5 * s, ly0 + 13 * s, 5 * s, 0, 7); c.fill(); c.fillStyle = '#fff'; c.fillText(AR[d], xx - 14 * s, ly0 + 13 * s); xx -= c.measureText(AR[d]).width + 28 * s; });
+      if (set.flow && set.flowMode === 'vel') { c.font = Fn(s, 11, true); c.textAlign = 'left'; const items = [['#60a5fa', 'أقل من 0.6 م/ث'], ['#4ade80', '0.6–3 م/ث'], ['#ff3b3b', 'أكتر من 3 م/ث']]; let x2 = 14 * s; c.fillStyle = 'rgba(6,18,29,.78)'; rr(c, 10 * s, ly0, 330 * s, 26 * s, 8 * s); c.fill(); items.forEach(([cl, t]) => { c.fillStyle = cl; c.beginPath(); c.arc(x2 + 6 * s, ly0 + 13 * s, 5 * s, 0, 7); c.fill(); c.fillStyle = '#fff'; c.fillText(t, x2 + 14 * s, ly0 + 13 * s); x2 += c.measureText(t).width + 30 * s; }); }
+      // caption
+      const cap = R.walk ? (R.cap ? R.cap + ' — ' : '🚶 ') + Math.round(R.walk.s) + ' / ' + Math.round(R.walk.P.L3) + ' م' : (R.cap || R.userCap);
+      if (cap && !R.tcard) { c.font = Fn(s, 19, true); c.textAlign = 'center'; const L2 = wrapTxt(c, cap, w * 0.62); L2.forEach((t, i) => { const tw2 = c.measureText(t).width + 36 * s, y = h - (78 + (L2.length - 1 - i) * 34) * s; c.fillStyle = 'rgba(0,0,0,.7)'; rr(c, w / 2 - tw2 / 2, y - 16 * s, tw2, 32 * s, 8 * s); c.fill(); c.fillStyle = '#fff'; c.fillText(t, w / 2, y); }); }
+      if (R.paused) { c.font = Fn(s, 14, true); c.textAlign = 'center'; c.fillStyle = 'rgba(253,224,71,.95)'; rr(c, w / 2 - 170 * s, 12 * s, 340 * s, 30 * s, 15 * s); c.fill(); c.fillStyle = '#111'; c.fillText('⏸ الفيلم واقف — لف براحتك ودوس على أي حاجة', w / 2, 27 * s); }
       // title card
-      if (R.tcard) { const k = Math.min(1, (now - R.tcard.t) / 900); c.globalAlpha = k; c.fillStyle = 'rgba(2,10,18,.45)'; c.fillRect(0, h * 0.36, w, h * 0.28); c.textAlign = 'center'; c.font = F(s, 46, true); c.fillStyle = '#fff'; c.fillText(R.tcard.a, w / 2, h * 0.46); c.font = F(s, 20); c.fillStyle = '#7dd3fc'; wrapTxt(c, R.tcard.b, w * 0.8).forEach((t, i) => c.fillText(t, w / 2, h * 0.54 + i * 30 * s)); c.strokeStyle = '#67e8f9'; c.lineWidth = 2 * s; c.beginPath(); c.moveTo(w / 2 - 160 * s * k, h * 0.5); c.lineTo(w / 2 + 160 * s * k, h * 0.5); c.stroke(); c.globalAlpha = 1; }
-      // rec dot + attribution
-      if (R.rec) { c.fillStyle = Math.sin(time * 6) > 0 ? '#ef4444' : 'rgba(239,68,68,.4)'; c.beginPath(); c.arc(120 * s, 58 * s, 7 * s, 0, 7); c.fill(); c.fillStyle = '#fff'; c.font = F(s, 12, true); c.textAlign = 'left'; const sec = Math.floor((now - R.rec.t) / 1000); c.fillText('REC ' + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'), 132 * s, 58 * s); }
-      c.font = F(s, 10); c.textAlign = 'left'; c.fillStyle = 'rgba(255,255,255,.55)'; c.fillText('GIS Viewer 3D  ·  Imagery © Esri', 16 * s, h - 12 * s);
-    }
-    // ---------- loop ----------
-    const ox = ov.getContext('2d'); let last = performance.now();
-    const size = () => { const w = wrap.clientWidth, h = wrap.clientHeight; ren.setSize(w, h, false); comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); ov.width = cv.width; ov.height = cv.height; };
+      if (R.tcard) { const k = Math.min(1, (now - R.tcard.t) / 900); c.globalAlpha = k; c.fillStyle = 'rgba(2,10,18,.55)'; c.fillRect(0, h * 0.34, w, h * 0.32); c.textAlign = 'center'; c.font = Fn(s, 42, true); c.fillStyle = '#fff'; c.fillText(R.tcard.a, w / 2, h * 0.44); c.font = Fn(s, 17); c.fillStyle = '#7dd3fc'; wrapTxt(c, R.tcard.b, w * 0.8).forEach((t, i) => c.fillText(t, w / 2, h * 0.52 + i * 28 * s)); c.globalAlpha = 1; }
+      // in the video: the map and the section as insets
+      if (rec) { const iw = 330 * s, ih = 250 * s; const by = h - ih - 90 * s; [[mapCv, 14 * s, '🗺 مكانك على الخريطة'], [secCv, w - iw - 14 * s, '📐 القطاع عند الخط الأصفر']].forEach(([cv2, x, t]) => { c.fillStyle = 'rgba(6,18,29,.9)'; rr(c, x - 4 * s, by - 26 * s, iw + 8 * s, ih + 30 * s, 10 * s); c.fill(); c.drawImage(cv2, x, by, iw, ih); c.fillStyle = '#67e8f9'; c.font = Fn(s, 12, true); c.textAlign = 'right'; c.fillText(t, x + iw - 4 * s, by - 12 * s); }); }
+      if (R.rec) { c.fillStyle = Math.sin(time * 6) > 0 ? '#ef4444' : 'rgba(239,68,68,.4)'; c.beginPath(); c.arc(w / 2 - 40 * s, h - 20 * s, 6 * s, 0, 7); c.fill(); c.fillStyle = '#fff'; c.font = Fn(s, 12, true); c.textAlign = 'left'; const sec = Math.floor((now - R.rec.t) / 1000); c.fillText('REC ' + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'), w / 2 - 30 * s, h - 20 * s); }
+      c.font = Fn(s, 10); c.textAlign = 'left'; c.fillStyle = 'rgba(255,255,255,.5)'; c.fillText('GIS Viewer 3D · Basemap © Esri', 12 * s, h - 8 * s); }
+
+    /* ----- loop ----- */
+    const ox = ov.getContext('2d'), mx = mapCv.getContext('2d'), sx = secCv.getContext('2d'); let last = performance.now();
+    const size = () => { const w = main.clientWidth, h = main.clientHeight; ren.setSize(w, h, false); comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); ov.width = cv.width; ov.height = cv.height; const dpr = Math.min(2, window.devicePixelRatio || 1); [mapCv, secCv].forEach(k => { k.width = Math.max(300, k.clientWidth * dpr); k.height = Math.max(220, k.clientHeight * dpr); }); };
     window.addEventListener('resize', size); R.size = size; size();
-    const fArr = B.flow.geometry.attributes.position;
-    const loop = now => { if (!R || R.wrap !== wrap) return; const dt = Math.min(0.1, (now - last) / 1000); last = now; const time = (now - R.t0) / 1000;
-      if (R.gFade) R.gFade(now);
-      if (R.flyTo) R.flyTo(now);
-      if (R.walk) { const W = R.walk, P = W.P; if (!W.pause) W.s = Math.min(P.L3, W.s + dt * (W.speed || +R.spI.value)); const p = B.at(P, Math.min(W.s, P.L3 - 0.01)), q2 = B.at(P, Math.min(P.L3 - 0.001, W.s + 0.5)); const dir = q2.clone().sub(p); dir.y = 0; if (dir.lengthSq() < 1e-6) dir.set(1, 0, 0); dir.normalize(); W.cur = p; const side = new T.Vector3(-dir.z, 0, dir.x); const eye = p.clone().addScaledVector(side, 1.4 + P.r).add(new T.Vector3(0, 0.45 + P.r, 0)).addScaledVector(dir, -2.6); cam.position.lerp(eye, 0.12); const look = B.at(P, Math.min(P.L3 - 0.001, W.s + 6)); ctl.target.lerp(look, 0.12); cam.lookAt(ctl.target); if (W.s >= P.L3) W.pause = true; }
-      else ctl.update();
-      if (set.flow) { B.fl.forEach((o, i) => { o.s += dt * (/power|light|tele/.test(o.P.d) ? 6 : 1.6); const p = B.at(o.P, o.s); fArr.array[i * 3] = p.x; fArr.array[i * 3 + 1] = p.y; fArr.array[i * 3 + 2] = p.z; }); fArr.needsUpdate = true; }
-      B.clashes.forEach((k, i) => { const ph = (time * 0.8 + i * 0.37) % 1; const sc1 = 0.6 + ph * 2.4; k.ring.scale.set(sc1, sc1, sc1); k.ring.material.opacity = 0.95 * (1 - ph); const sc2 = 0.9 + 0.15 * Math.sin(time * 4); k.ring2.scale.set(sc2, sc2, sc2); k.ring2.material.opacity = 0.9; });
-      B.frame.material.opacity = 0.55 + 0.3 * Math.sin(time * 1.5);
-      bloom.enabled = set.bloom; comp.render(); hud(ox, ov.width, ov.height, now);
-      if (R.rec) { R.rec.rx.drawImage(cv, 0, 0); R.rec.rx.drawImage(ov, 0, 0); }
+    const fArr = B.flow.geometry.attributes.position; let fr = 0;
+    const loop = now => { if (!R || R.wrap !== wrap) return; const dt = Math.min(0.1, (now - last) / 1000); last = now; const time = (now - R.t0) / 1000; fr++;
+      if (R.gFade) R.gFade(now); if (R.rt) R.rt(now);
+      if (!R.paused && !R.rt) { R.vt += dt * 1000; const as = R.anims.slice(); as.forEach(a => { const k = Math.min(1, (R.vt - a.t0) / a.ms); a.fn(k); if (k >= 1) { R.anims.splice(R.anims.indexOf(a), 1); a.res(); } }); }
+      let F;
+      if (R.walk) { const W = R.walk, P = W.P; if (!R.paused) W.s = Math.min(P.L3, W.s + dt * (W.speed || +R.spI.value)); const p = B.at(P, Math.min(W.s, P.L3 - 0.01)), q2 = B.at(P, Math.min(P.L3 - 0.001, W.s + 0.5)); const dir = q2.clone().sub(p); dir.y = 0; if (dir.lengthSq() < 1e-6) dir.set(1, 0, 0); dir.normalize(); const side = new T.Vector3(-dir.z, 0, dir.x);
+        if (!R.paused) { const eye = p.clone().addScaledVector(side, 1.4 + P.r).add(new T.Vector3(0, 0.5 + P.r, 0)).addScaledVector(dir, -2.6); cam.position.lerp(eye, 0.12); const look = B.at(P, Math.min(P.L3 - 0.001, W.s + 6)); ctl.target.lerp(look, 0.12); cam.lookAt(ctl.target); } else ctl.update(); F = p; }
+      else { if (ctl.enabled) ctl.update(); else cam.lookAt(ctl.target); F = ctl.target; }
+      // probe & section at the point we look at
+      if (fr % 2 === 0 || R.rec) { sec0 = section(F); }
+      const gyF = sec0.items.length ? sec0.items[0].gy : 0; const depP = Math.max(2.5, ...sec0.items.map(o => o.gy - o.cy + 1)); pl.scale.set(1, depP, 1); pl.position.set(0, -depP / 2, 0); probe.position.set(F.x, gyF + 0.05, F.z); plane.scale.set(sec0.W * 2, depP, 1); plane.position.set(0, -depP / 2, 0); plane.rotation.y = Math.atan2(sec0.rgt.x, sec0.rgt.z) - Math.PI / 2;
+      if (set.flow) { B.fl.forEach((o, i) => { if (!R.paused || !R.tour) o.s += dt * (/power|light|tele/.test(o.P.d) ? 6 : o.P.v != null ? Math.max(0.4, Math.min(4, o.P.v)) * 1.3 : 1.6); const p = B.at(o.P, o.s); fArr.array[i * 3] = p.x; fArr.array[i * 3 + 1] = p.y; fArr.array[i * 3 + 2] = p.z; }); fArr.needsUpdate = true; }
+      B.clashes.forEach((k, i) => { const ph = (time * 0.8 + i * 0.37) % 1; const sc1 = 0.6 + ph * 2.4; k.ring.scale.set(sc1, sc1, sc1); k.ring.material.opacity = 0.95 * (1 - ph); });
+      B.frame.material.opacity = 0.5 + 0.25 * Math.sin(time * 1.5);
+      bloom.enabled = set.bloom; comp.render();
+      if (fr % 2 === 0 || R.rec) { const s2 = Math.min(2, window.devicePixelRatio || 1) * 0.9; drawMap(mx, mapCv.width, mapCv.height, s2, F); drawSection(sx, secCv.width, secCv.height, sec0, s2); }
+      hud(ox, ov.width, ov.height, now, false);
+      if (R.rec) { const rx = R.rec.rx; rx.drawImage(cv, 0, 0); hud(rx, rx.canvas.width, rx.canvas.height, now, true); }
       R.raf = requestAnimationFrame(loop); };
     R.raf = requestAnimationFrame(loop);
-    R.api = { tour, stopTour, focusClash, nextClash, startWalk, fly, B };
+    R.api = { startTour, gotoCh, pauseTour, resume, focusClash, focusCross, nextClash, startWalk, selPath, B, CH, section: () => sec0 };
     GV._v3d = R;
   }
   function close() { if (!R) return; if (R.rec) try { R.rec.mr.stop(); } catch (e) { } if (R.tour) R.tour.alive = false; cancelAnimationFrame(R.raf); window.removeEventListener('resize', R.size); try { R.ren.dispose(); } catch (e) { } R.wrap.remove(); R = null; GV._v3d = null; }
@@ -15800,12 +15896,26 @@ three/build/three.module.js:
     GV.openSheet('#v3dSheet'); }
   GV.open3DLauncher = launcher;
   { const t = [...document.querySelectorAll('#toolsSheet .tool b')].find(b => b.textContent === 'المشروع وفحص التعارضات'); if (t) { const bt = el('button', 'tool'); bt.innerHTML = '<span>🧊</span><b>عرض ثلاثي تحت الأرض</b><small>الخريطة الجوية · الشبكات بعمقها · فيلم تلقائي</small>'; bt.onclick = launcher; t.parentNode.parentNode.insertBefore(bt, t.parentNode.nextSibling); } }
-  const css = document.createElement('style'); css.textContent = '.v3d{position:fixed;inset:0;z-index:5000;background:#06121d;font-family:"Segoe UI",Tahoma,system-ui,sans-serif}.v3d-cv,.v3d-ov{position:absolute;inset:0;width:100%;height:100%}.v3d-ov{pointer-events:none}'
-    + '.v3d-bar{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:4px;padding:6px;border-radius:16px;background:rgba(6,18,29,.82);border:1px solid rgba(103,232,249,.4);direction:rtl;z-index:3;max-width:calc(100vw - 16px);overflow-x:auto;transition:opacity .4s}.v3d-bar.dim{opacity:.25}.v3d-bar.dim:hover{opacity:1}'
-    + '.v3b{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:62px;padding:6px 6px 4px;border:0;border-radius:11px;background:transparent;color:#e2e8f0;cursor:pointer}.v3b span{font-size:20px;line-height:1.1}.v3b small{font-size:11px;white-space:nowrap}.v3b:hover{background:rgba(103,232,249,.15)}.v3b:disabled{opacity:.35}.v3b.rec{background:#b91c1c;animation:recb 1s infinite}@keyframes recb{50%{opacity:.65}}'
-    + '.v3d-pan{position:absolute;bottom:84px;left:50%;transform:translateX(-50%);width:min(380px,94vw);max-height:60vh;overflow:auto;background:rgba(6,18,29,.94);color:#e2e8f0;border:1px solid rgba(103,232,249,.45);border-radius:14px;padding:12px;direction:rtl;z-index:4}.v3r{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.07)}.v3r input:not([type=checkbox]),.v3r select{width:55%;background:#0b2233;color:#fff;border:1px solid #29506a;border-radius:8px;padding:5px 8px}.v3h{display:block;margin:10px 0 6px;color:#67e8f9}.v3nets{display:flex;flex-wrap:wrap;gap:6px}.v3net{border:1px solid #29506a;background:#0b2233;color:#94a3b8;border-radius:20px;padding:4px 10px;cursor:pointer;opacity:.5}.v3net.on{color:#fff;opacity:1}.v3net i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-inline-end:6px}'
-    + '.v3d-help{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(520px,92vw);background:rgba(6,18,29,.96);color:#e2e8f0;border:1px solid #67e8f9;border-radius:16px;padding:18px;direction:rtl;z-index:5;display:flex;flex-direction:column;gap:9px;line-height:1.6;box-shadow:0 0 40px rgba(34,211,238,.25)}.v3d-help b{color:#fff}'
-    + '.v3d-speed{position:absolute;left:50%;bottom:92px;transform:translateX(-50%);background:rgba(6,18,29,.85);color:#fff;border-radius:12px;padding:6px 12px;display:flex;gap:8px;align-items:center;direction:rtl;z-index:3}';
+  const css = document.createElement('style'); css.textContent = [
+    '.v3d{position:fixed;inset:0;z-index:5000;background:#06121d;color:#e2e8f0;font-family:"Segoe UI",Tahoma,system-ui,sans-serif;display:grid;grid-template-columns:1fr 380px;grid-template-rows:auto 1fr auto;grid-template-areas:"top top" "main side" "play side";direction:rtl}',
+    '.v3-top{grid-area:top;display:flex;gap:2px;padding:4px 8px;background:#0a1a27;border-bottom:1px solid #1d3a4d;overflow-x:auto}',
+    '.v3-g{display:flex;flex-direction:column;align-items:center;padding:0 6px;border-inline-start:1px solid #1d3a4d}.v3-g:first-child{border:0}.v3-gi{display:flex;gap:2px}.v3-g>small{font-size:10px;color:#5f8296;margin-top:1px}',
+    '.v3b{display:flex;flex-direction:column;align-items:center;gap:0;min-width:54px;padding:4px 4px 2px;border:0;border-radius:8px;background:transparent;color:#e2e8f0;cursor:pointer}.v3b span{font-size:19px;line-height:1.15}.v3b small{font-size:11px;white-space:nowrap}.v3b:hover{background:rgba(103,232,249,.13)}.v3b.on{background:rgba(34,211,238,.22);box-shadow:inset 0 -2px 0 #22d3ee}.v3b:disabled{opacity:.35}.v3b.rec{background:#b91c1c;animation:recb 1s infinite}@keyframes recb{50%{opacity:.65}}',
+    '.v3-main{grid-area:main;position:relative;min-height:0;overflow:hidden}.v3d-cv,.v3d-ov{position:absolute;inset:0;width:100%;height:100%}.v3d-ov{pointer-events:none}',
+    '.v3-side{grid-area:side;display:flex;flex-direction:column;gap:6px;padding:6px;background:#081723;border-inline-start:1px solid #1d3a4d;min-height:0;overflow:auto}',
+    '.v3-pane{background:#0b1f2e;border:1px solid #1d3a4d;border-radius:10px;overflow:hidden;flex:none}.v3-ph{display:flex;flex-direction:column;padding:6px 10px;border-bottom:1px solid #1d3a4d;border-inline-start:3px solid #22d3ee}.v3-ph b{font-size:13px}.v3-ph small{font-size:11px;color:#7aa0b4}',
+    '.v3-map{display:block;width:100%;aspect-ratio:1.25;cursor:crosshair}.v3-sec{display:block;width:100%;aspect-ratio:1.3}',
+    '.v3-att{flex:1 0 auto;padding-bottom:8px}.v3-att p{margin:8px 10px;line-height:1.6;font-size:13px}.v3-act{display:flex;gap:6px;padding:8px 10px}.v3-att .chip{margin:4px 6px}',
+    '.v3t{width:100%;border-collapse:collapse;font-size:12.5px}.v3t th{width:42%;text-align:start;color:#8fb3c6;font-weight:600;padding:5px 10px;vertical-align:top;border-bottom:1px solid #12293a}.v3t td{padding:5px 10px;border-bottom:1px solid #12293a;word-break:break-word}.v3t tr.est td{color:#fbbf24}.v3t .bad{color:#ff6b81}.v3t small{color:#8fb3c6}.v3dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:5px}.v3h{display:block;padding:8px 10px 2px;color:#67e8f9;font-size:13px}.chip.sm{padding:1px 8px;font-size:11px}',
+    '.v3-play{grid-area:play;display:flex;align-items:center;gap:6px;padding:6px 10px;background:#0a1a27;border-top:1px solid #1d3a4d;overflow-x:auto}',
+    '.v3p-main{background:linear-gradient(135deg,#0891b2,#22d3ee);color:#00151f;font-weight:700;border:0;border-radius:20px;padding:8px 18px;cursor:pointer;white-space:nowrap}.v3p-b{background:#12293a;color:#fff;border:0;border-radius:50%;width:34px;height:34px;cursor:pointer;flex:none}',
+    '.v3p-ch{display:flex;gap:4px;flex:1;overflow-x:auto}.v3p-c{background:#0e2333;color:#9fbccc;border:1px solid #1d3a4d;border-radius:16px;padding:5px 11px;font-size:12px;white-space:nowrap;cursor:pointer}.v3p-c.on{background:#22d3ee;color:#00151f;border-color:#22d3ee;font-weight:700}',
+    '.v3p-rec{display:flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap;cursor:pointer}',
+    '.v3d-pan{position:absolute;top:10px;left:10px;width:min(360px,92%);max-height:80%;overflow:auto;background:rgba(6,18,29,.96);border:1px solid rgba(103,232,249,.45);border-radius:12px;padding:12px;z-index:4}.v3r{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.07)}.v3r input:not([type=checkbox]),.v3r select{width:55%;background:#0b2233;color:#fff;border:1px solid #29506a;border-radius:8px;padding:5px 8px}.v3nets{display:flex;flex-wrap:wrap;gap:6px}.v3net{border:1px solid #29506a;background:#0b2233;color:#94a3b8;border-radius:20px;padding:4px 10px;cursor:pointer;opacity:.5}.v3net.on{color:#fff;opacity:1}.v3net i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-inline-end:6px}',
+    '.v3d-help{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(600px,94%);max-height:92%;overflow:auto;background:rgba(6,18,29,.97);border:1px solid #67e8f9;border-radius:16px;padding:18px;z-index:5;display:flex;flex-direction:column;gap:9px;line-height:1.65;font-size:14px;box-shadow:0 0 40px rgba(34,211,238,.25)}.v3d-help b{color:#fff}',
+    '.v3d-speed{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:rgba(6,18,29,.9);border-radius:12px;padding:6px 12px;display:flex;gap:8px;align-items:center;z-index:3}',
+    '@media (max-width:900px){.v3d{grid-template-columns:1fr;grid-template-rows:auto 52vh auto 1fr;grid-template-areas:"top" "main" "play" "side"}.v3-side{border:0;border-top:1px solid #1d3a4d}.v3-side{flex-direction:column}.v3-map{aspect-ratio:1.6}.v3-sec{aspect-ratio:1.6}}'
+  ].join('');
   document.head.appendChild(css);
 })();
 
@@ -15854,6 +15964,59 @@ three/build/three.module.js:
   // modules that add a tile later still find a home
   GV.addTool = (cat, btn) => { const s = secs.find(x => x.c.id === cat) || secs[secs.length - 1]; btn.classList.add('tl-tile'); s.g.appendChild(btn); s.d.querySelector('.tl-n').textContent = s.g.children.length; tiles.push(btn); };
 
+  /* ---------- tools hub: category cards → one category at a time ---------- */
+  const hub = el('div', 'tl-hub'); const back = el('button', 'chip tl-back', '→ كل الأقسام'); back.style.display = 'none';
+  frag.insertBefore(hub, secs[0].d); frag.insertBefore(back, secs[0].d);
+  const showCat = id => { hub.style.display = id ? 'none' : ''; back.style.display = id ? '' : 'none'; secs.forEach(s => { const on = s.c.id === id; s.d.style.display = on ? '' : 'none'; if (on) s.d.open = true; }); if (!id) secs.forEach(s => s.d.style.display = 'none'); };
+  secs.forEach(s => { if (!s.d.isConnected) return; const c = el('button', 'tl-card'); c.innerHTML = '<span class="tl-ci">' + s.c.ic + '</span><b>' + s.c.t + '</b><small>' + s.c.d + '</small><em>' + s.g.children.length + ' أدوات</em>'; c.onclick = () => showCat(s.c.id); hub.appendChild(c); });
+  back.onclick = () => showCat(null); showCat(null);
+  si.addEventListener('input', () => { if (si.value.trim()) { hub.style.display = 'none'; back.style.display = 'none'; } else showCat(null); });
+  GV.toolsCat = id => { GV.openSheet('#toolsSheet'); showCat(id); };
+
+  /* ---------- ribbon (desktop) — like ArcGIS Pro / Civil 3D ---------- */
+  const tileBy = n => tiles.find(t => nameOf(t) === n);
+  const act = x => () => { if (typeof x === 'function') return x(); const e = x[0] === '#' ? $(x) : tileBy(x); if (e) e.click(); else GV.toast('الأداة مش متاحة هنا'); };
+  const RB = [
+    { t: 'الرئيسية', g: [
+      { t: 'ملف', b: [['📂', 'افتح ملف', '[data-open]', 1], ['🗂', 'الطبقات', '#dkLayers', 1], ['💾', 'حفظ ومزامنة', 'حفظ ومزامنة']] },
+      { t: 'الخريطة', b: [['🗺', 'الخلفية', '#btnBase'], ['⛶', 'عرض الكل', '#btnZoomAll'], ['📏', 'قياس', '#btnMeasure'], ['📍', 'موقعي', '#btnLocate']] },
+      { t: 'شغل كامل', b: [['🚀', 'من الكاد لـ GIS', 'من الكاد لـ GIS', 1], ['✅', 'فحص وتسليم GIS', 'فحص وتسليم داتا GIS', 1], ['🧪', 'افحص وكمّل', '#dkCheck'], ['📊', 'تقرير وتصدير', '#dkReport']] },
+      { t: 'مساعدة', b: [['🧠', 'اسأل Claude', 'اسأل Claude'], ['🛠', 'طلب مخصص', 'طلب مخصص']] } ] },
+    { t: 'الكاد', g: [
+      { t: 'تجهيز اللوحة', b: [['🩹', 'إصلاح الكاد', 'إصلاح الكاد', 1], ['🗃', 'تنظيم الكاد', 'تنظيم الكاد', 1]] },
+      { t: 'استخراج', b: [['📋', 'جدول من الكاد', 'جدول من الكاد'], ['🔖', 'ليجند الكاد', 'ليجند الكاد']] },
+      { t: 'تحويل ومقارنة', b: [['🚀', 'كاد ← GIS', 'من الكاد لـ GIS', 1], ['⇄', 'مطابقة كاد/GIS', 'مطابقة الكاد والـ GIS']] } ] },
+    { t: 'GIS والفحص', g: [
+      { t: 'فحص', b: [['✅', 'فحص وتسليم', 'فحص وتسليم داتا GIS', 1], ['🔍', 'فحص حر', 'فحص حر'], ['📚', 'معايير الشبكات', 'معايير الشبكات']] },
+      { t: 'بيانات', b: [['🧩', 'بيانات من ملفات', 'بيانات من ملفات'], ['🔗', 'ربط من طبقة', 'بيانات من سيرفيس أو طبقة'], ['🧱', 'بيئات العمل', 'بيئات العمل']] } ] },
+    { t: 'المشروع والتنسيق', g: [
+      { t: 'المشروع', b: [['🏗', 'المشروع والتعارضات', 'المشروع وفحص التعارضات', 1]] },
+      { t: 'العرض', b: [['🧊', 'عرض ثلاثي', 'عرض ثلاثي تحت الأرض', 1]] },
+      { t: 'مقارنة', b: [['⇄', 'كاد مقابل GIS', 'مطابقة الكاد والـ GIS']] } ] },
+    { t: 'مدني ومناسيب', g: [
+      { t: 'أسطح', b: [['⛰', 'أسطح وراسترات', 'أسطح وراسترات المناسيب', 1], ['📍', 'مناسيب من سطح', 'مناسيب من سطح']] },
+      { t: 'قطاعات', b: [['📈', 'بروفايل طولي', 'بروفايل طولي', 1]] },
+      { t: 'عرض', b: [['🧊', 'ثلاثي تحت الأرض', 'عرض ثلاثي تحت الأرض']] } ] },
+    { t: 'سيرفيسات', g: [
+      { t: 'أونلاين', b: [['🌐', 'إضافة سيرفيس', 'إضافة سيرفيس', 1]] },
+      { t: 'ربط البيانات', b: [['🔗', 'بيانات من سيرفيس', 'بيانات من سيرفيس أو طبقة']] } ] },
+    { t: 'تصدير وتقارير', g: [
+      { t: 'تصدير', b: [['📤', 'تحويل وتصدير', 'تحويل وتصدير', 1]] },
+      { t: 'تقارير', b: [['📊', 'تقرير وداشبورد', 'تقرير وداشبورد', 1], ['🧮', 'جدول الكميات', 'جدول الكميات']] } ] },
+    { t: 'الفريق', g: [
+      { t: 'مزامنة', b: [['☁️', 'حفظ ومزامنة', 'حفظ ومزامنة', 1]] },
+      { t: 'الموقع', b: [['👷', 'الموقع والفريق', 'الموقع والفريق', 1]] } ] }
+  ];
+  const rb = el('div', 'rb'); rb.id = 'ribbon'; const rbT = el('div', 'rb-tabs'); const rbB = el('div', 'rb-body'); const brand = el('div', 'rb-brand'); brand.innerHTML = '<span class="rb-logo">◈</span><b>GIS Viewer</b>'; rbT.appendChild(brand); rb.append(rbT, rbB);
+  let cur = +(GV.store.get('gv_rbTab') || 0), mini = GV.store.get('gv_rbMini') === '1';
+  const panes = RB.map((tab, i) => { const b = el('button', 'rb-tab', tab.t); b.onclick = () => { if (cur === i && !mini) { } cur = i; GV.store.set('gv_rbTab', i); mini = false; GV.store.set('gv_rbMini', '0'); paint(); }; b.ondblclick = () => { mini = !mini; GV.store.set('gv_rbMini', mini ? '1' : '0'); paint(); }; rbT.appendChild(b);
+    const pane = el('div', 'rb-pane'); tab.g.forEach(g => { const G = el('div', 'rb-g'); const row = el('div', 'rb-gb'); g.b.forEach(([ic, t, x, big]) => { if (x[0] !== '#' && !tileBy(x) && x !== '[data-open]') return; const bt = el('button', 'rb-b' + (big ? ' big' : '')); bt.innerHTML = '<span>' + ic + '</span><small>' + t + '</small>'; bt.title = t; bt.onclick = x === '[data-open]' ? () => $('#fileInput').click() : act(x); row.appendChild(bt); }); if (row.children.length) { G.append(row, el('div', 'rb-gt', g.t)); pane.appendChild(G); } }); rbB.appendChild(pane); return { b, pane }; });
+  const sp2 = el('div', 'rb-sp'); rbT.appendChild(sp2);
+  const sr = el('input', 'rb-search'); sr.type = 'search'; sr.placeholder = '🔎 ابحث عن أداة'; sr.onkeydown = e => { if (e.key === 'Enter' && sr.value.trim()) { GV.openSheet('#toolsSheet'); si.value = sr.value; si.dispatchEvent(new Event('input')); } }; rbT.appendChild(sr);
+  const mn = el('button', 'rb-min', '⌃'); mn.title = 'صغّر / كبّر الشريط'; mn.onclick = () => { mini = !mini; GV.store.set('gv_rbMini', mini ? '1' : '0'); paint(); }; rbT.appendChild(mn);
+  function paint() { panes.forEach((p, i) => { p.b.classList.toggle('on', i === cur); p.pane.style.display = i === cur && !mini ? '' : 'none'; }); rb.classList.toggle('mini', mini); mn.textContent = mini ? '⌄' : '⌃'; document.documentElement.style.setProperty('--rbh', (mini ? 38 : 124) + 'px'); }
+  if (cur >= panes.length) cur = 0; paint(); document.body.prepend(rb); document.body.classList.add('rb-on');
+
   /* ---------- general polish ---------- */
   const css = document.createElement('style'); css.textContent = [
     // tools sheet
@@ -15881,6 +16044,18 @@ three/build/three.module.js:
     '.step{border-radius:14px}.step>b:first-child{display:block;margin-bottom:6px}',
     '.sh-body{scrollbar-width:thin}.sh-body::-webkit-scrollbar{width:8px}.sh-body::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px}',
     'button.chip:focus-visible,.tool:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
+    '.tl-hub{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}.tl-card{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:start;padding:14px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(150deg,rgba(43,179,190,.16),rgba(43,179,190,.02));transition:transform .12s,border-color .12s}.tl-card:hover{transform:translateY(-2px);border-color:var(--accent)}.tl-ci{font-size:26px;margin-bottom:4px}.tl-card b{font-size:14.5px}.tl-card small{font-size:11.5px;color:var(--muted);line-height:1.4}.tl-card em{font-style:normal;font-size:11px;color:var(--accent);margin-top:4px}.tl-back{align-self:flex-start}',
+    '.rb{display:none}',
+    '@media (min-width:900px){.rb{display:block;position:fixed;top:0;left:0;right:0;z-index:950;background:linear-gradient(180deg,#0c1d26,#0a171e);border-bottom:1px solid #1f3640;box-shadow:0 4px 18px rgba(0,0,0,.35);color:#e3eef0;direction:rtl}',
+    ' .rb-tabs{display:flex;align-items:stretch;gap:2px;padding:0 10px;height:38px}.rb-brand{display:flex;align-items:center;gap:8px;padding-inline-end:14px;margin-inline-end:6px;border-inline-end:1px solid #1f3640;font-size:15px}.rb-logo{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:linear-gradient(135deg,#0e7c86,#2bb3be);color:#fff;font-size:15px}',
+    ' .rb-tab{padding:0 14px;color:#9ab4bb;font-size:13.5px;border-radius:8px 8px 0 0;margin-top:4px;position:relative}.rb-tab:hover{color:#fff;background:rgba(255,255,255,.04)}.rb-tab.on{color:#fff;background:#13262f;font-weight:700}.rb-tab.on::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:3px;background:#2bb3be}',
+    ' .rb-sp{flex:1}.rb-search{align-self:center;width:200px;padding:6px 12px;border-radius:18px;border:1px solid #22414b;background:#0d2028;color:#e3eef0;font:inherit;font-size:13px}.rb-min{width:34px;color:#9ab4bb;font-size:16px}',
+    ' .rb-body{background:#13262f;border-top:1px solid #1f3640}.rb-pane{display:flex;align-items:stretch;padding:6px 8px 0;height:86px;overflow-x:auto}',
+    ' .rb-g{display:flex;flex-direction:column;padding:0 6px;border-inline-start:1px solid #22414b}.rb-g:first-child{border:0}.rb-gb{display:flex;gap:2px;flex:1;align-items:stretch}.rb-gt{text-align:center;font-size:11px;color:#6f8d95;padding:2px 0 4px}',
+    ' .rb-b{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:64px;max-width:96px;padding:4px 6px;border-radius:8px;color:#dbe9ec}.rb-b span{font-size:20px;line-height:1}.rb-b small{font-size:11.5px;line-height:1.2;text-align:center}.rb-b.big span{font-size:26px}.rb-b:hover{background:rgba(43,179,190,.16)}.rb-b:active{background:rgba(43,179,190,.3)}',
+    ' body.rb-on .top{display:none}body.rb-on .fab-col{top:calc(var(--rbh) + 12px)}body.rb-on .open-bar.dock{display:none}',
+    ' body.rb-on .sheet:not(.dock){top:calc(var(--rbh) + 12px)}body.rb-on .sheet.dock{max-height:calc(100vh - var(--rbh) - 24px)}body.rb-on #layerSheet{top:calc(var(--rbh) + 12px)}body.rb-on .empty{padding-top:var(--rbh)}}',
+    '@media (max-width:600px){.tl-hub{grid-template-columns:1fr 1fr;gap:8px}.tl-card{padding:11px}}',
     '@media (max-width:600px){.tl-grid{grid-template-columns:1fr 1fr;gap:6px;padding:0 8px 8px}.tool.tl-tile{grid-template-columns:1fr;grid-template-rows:auto auto auto;padding:9px;min-height:0}.tool.tl-tile>span{grid-row:auto;width:32px;height:32px;font-size:17px}.tool.tl-tile>small{-webkit-line-clamp:2}}'
   ].join('');
   document.head.appendChild(css);

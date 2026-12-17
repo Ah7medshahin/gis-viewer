@@ -41,6 +41,59 @@
   // modules that add a tile later still find a home
   GV.addTool = (cat, btn) => { const s = secs.find(x => x.c.id === cat) || secs[secs.length - 1]; btn.classList.add('tl-tile'); s.g.appendChild(btn); s.d.querySelector('.tl-n').textContent = s.g.children.length; tiles.push(btn); };
 
+  /* ---------- tools hub: category cards → one category at a time ---------- */
+  const hub = el('div', 'tl-hub'); const back = el('button', 'chip tl-back', '→ كل الأقسام'); back.style.display = 'none';
+  frag.insertBefore(hub, secs[0].d); frag.insertBefore(back, secs[0].d);
+  const showCat = id => { hub.style.display = id ? 'none' : ''; back.style.display = id ? '' : 'none'; secs.forEach(s => { const on = s.c.id === id; s.d.style.display = on ? '' : 'none'; if (on) s.d.open = true; }); if (!id) secs.forEach(s => s.d.style.display = 'none'); };
+  secs.forEach(s => { if (!s.d.isConnected) return; const c = el('button', 'tl-card'); c.innerHTML = '<span class="tl-ci">' + s.c.ic + '</span><b>' + s.c.t + '</b><small>' + s.c.d + '</small><em>' + s.g.children.length + ' أدوات</em>'; c.onclick = () => showCat(s.c.id); hub.appendChild(c); });
+  back.onclick = () => showCat(null); showCat(null);
+  si.addEventListener('input', () => { if (si.value.trim()) { hub.style.display = 'none'; back.style.display = 'none'; } else showCat(null); });
+  GV.toolsCat = id => { GV.openSheet('#toolsSheet'); showCat(id); };
+
+  /* ---------- ribbon (desktop) — like ArcGIS Pro / Civil 3D ---------- */
+  const tileBy = n => tiles.find(t => nameOf(t) === n);
+  const act = x => () => { if (typeof x === 'function') return x(); const e = x[0] === '#' ? $(x) : tileBy(x); if (e) e.click(); else GV.toast('الأداة مش متاحة هنا'); };
+  const RB = [
+    { t: 'الرئيسية', g: [
+      { t: 'ملف', b: [['📂', 'افتح ملف', '[data-open]', 1], ['🗂', 'الطبقات', '#dkLayers', 1], ['💾', 'حفظ ومزامنة', 'حفظ ومزامنة']] },
+      { t: 'الخريطة', b: [['🗺', 'الخلفية', '#btnBase'], ['⛶', 'عرض الكل', '#btnZoomAll'], ['📏', 'قياس', '#btnMeasure'], ['📍', 'موقعي', '#btnLocate']] },
+      { t: 'شغل كامل', b: [['🚀', 'من الكاد لـ GIS', 'من الكاد لـ GIS', 1], ['✅', 'فحص وتسليم GIS', 'فحص وتسليم داتا GIS', 1], ['🧪', 'افحص وكمّل', '#dkCheck'], ['📊', 'تقرير وتصدير', '#dkReport']] },
+      { t: 'مساعدة', b: [['🧠', 'اسأل Claude', 'اسأل Claude'], ['🛠', 'طلب مخصص', 'طلب مخصص']] } ] },
+    { t: 'الكاد', g: [
+      { t: 'تجهيز اللوحة', b: [['🩹', 'إصلاح الكاد', 'إصلاح الكاد', 1], ['🗃', 'تنظيم الكاد', 'تنظيم الكاد', 1]] },
+      { t: 'استخراج', b: [['📋', 'جدول من الكاد', 'جدول من الكاد'], ['🔖', 'ليجند الكاد', 'ليجند الكاد']] },
+      { t: 'تحويل ومقارنة', b: [['🚀', 'كاد ← GIS', 'من الكاد لـ GIS', 1], ['⇄', 'مطابقة كاد/GIS', 'مطابقة الكاد والـ GIS']] } ] },
+    { t: 'GIS والفحص', g: [
+      { t: 'فحص', b: [['✅', 'فحص وتسليم', 'فحص وتسليم داتا GIS', 1], ['🔍', 'فحص حر', 'فحص حر'], ['📚', 'معايير الشبكات', 'معايير الشبكات']] },
+      { t: 'بيانات', b: [['🧩', 'بيانات من ملفات', 'بيانات من ملفات'], ['🔗', 'ربط من طبقة', 'بيانات من سيرفيس أو طبقة'], ['🧱', 'بيئات العمل', 'بيئات العمل']] } ] },
+    { t: 'المشروع والتنسيق', g: [
+      { t: 'المشروع', b: [['🏗', 'المشروع والتعارضات', 'المشروع وفحص التعارضات', 1]] },
+      { t: 'العرض', b: [['🧊', 'عرض ثلاثي', 'عرض ثلاثي تحت الأرض', 1]] },
+      { t: 'مقارنة', b: [['⇄', 'كاد مقابل GIS', 'مطابقة الكاد والـ GIS']] } ] },
+    { t: 'مدني ومناسيب', g: [
+      { t: 'أسطح', b: [['⛰', 'أسطح وراسترات', 'أسطح وراسترات المناسيب', 1], ['📍', 'مناسيب من سطح', 'مناسيب من سطح']] },
+      { t: 'قطاعات', b: [['📈', 'بروفايل طولي', 'بروفايل طولي', 1]] },
+      { t: 'عرض', b: [['🧊', 'ثلاثي تحت الأرض', 'عرض ثلاثي تحت الأرض']] } ] },
+    { t: 'سيرفيسات', g: [
+      { t: 'أونلاين', b: [['🌐', 'إضافة سيرفيس', 'إضافة سيرفيس', 1]] },
+      { t: 'ربط البيانات', b: [['🔗', 'بيانات من سيرفيس', 'بيانات من سيرفيس أو طبقة']] } ] },
+    { t: 'تصدير وتقارير', g: [
+      { t: 'تصدير', b: [['📤', 'تحويل وتصدير', 'تحويل وتصدير', 1]] },
+      { t: 'تقارير', b: [['📊', 'تقرير وداشبورد', 'تقرير وداشبورد', 1], ['🧮', 'جدول الكميات', 'جدول الكميات']] } ] },
+    { t: 'الفريق', g: [
+      { t: 'مزامنة', b: [['☁️', 'حفظ ومزامنة', 'حفظ ومزامنة', 1]] },
+      { t: 'الموقع', b: [['👷', 'الموقع والفريق', 'الموقع والفريق', 1]] } ] }
+  ];
+  const rb = el('div', 'rb'); rb.id = 'ribbon'; const rbT = el('div', 'rb-tabs'); const rbB = el('div', 'rb-body'); const brand = el('div', 'rb-brand'); brand.innerHTML = '<span class="rb-logo">◈</span><b>GIS Viewer</b>'; rbT.appendChild(brand); rb.append(rbT, rbB);
+  let cur = +(GV.store.get('gv_rbTab') || 0), mini = GV.store.get('gv_rbMini') === '1';
+  const panes = RB.map((tab, i) => { const b = el('button', 'rb-tab', tab.t); b.onclick = () => { if (cur === i && !mini) { } cur = i; GV.store.set('gv_rbTab', i); mini = false; GV.store.set('gv_rbMini', '0'); paint(); }; b.ondblclick = () => { mini = !mini; GV.store.set('gv_rbMini', mini ? '1' : '0'); paint(); }; rbT.appendChild(b);
+    const pane = el('div', 'rb-pane'); tab.g.forEach(g => { const G = el('div', 'rb-g'); const row = el('div', 'rb-gb'); g.b.forEach(([ic, t, x, big]) => { if (x[0] !== '#' && !tileBy(x) && x !== '[data-open]') return; const bt = el('button', 'rb-b' + (big ? ' big' : '')); bt.innerHTML = '<span>' + ic + '</span><small>' + t + '</small>'; bt.title = t; bt.onclick = x === '[data-open]' ? () => $('#fileInput').click() : act(x); row.appendChild(bt); }); if (row.children.length) { G.append(row, el('div', 'rb-gt', g.t)); pane.appendChild(G); } }); rbB.appendChild(pane); return { b, pane }; });
+  const sp2 = el('div', 'rb-sp'); rbT.appendChild(sp2);
+  const sr = el('input', 'rb-search'); sr.type = 'search'; sr.placeholder = '🔎 ابحث عن أداة'; sr.onkeydown = e => { if (e.key === 'Enter' && sr.value.trim()) { GV.openSheet('#toolsSheet'); si.value = sr.value; si.dispatchEvent(new Event('input')); } }; rbT.appendChild(sr);
+  const mn = el('button', 'rb-min', '⌃'); mn.title = 'صغّر / كبّر الشريط'; mn.onclick = () => { mini = !mini; GV.store.set('gv_rbMini', mini ? '1' : '0'); paint(); }; rbT.appendChild(mn);
+  function paint() { panes.forEach((p, i) => { p.b.classList.toggle('on', i === cur); p.pane.style.display = i === cur && !mini ? '' : 'none'; }); rb.classList.toggle('mini', mini); mn.textContent = mini ? '⌄' : '⌃'; document.documentElement.style.setProperty('--rbh', (mini ? 38 : 124) + 'px'); }
+  if (cur >= panes.length) cur = 0; paint(); document.body.prepend(rb); document.body.classList.add('rb-on');
+
   /* ---------- general polish ---------- */
   const css = document.createElement('style'); css.textContent = [
     // tools sheet
@@ -68,6 +121,18 @@
     '.step{border-radius:14px}.step>b:first-child{display:block;margin-bottom:6px}',
     '.sh-body{scrollbar-width:thin}.sh-body::-webkit-scrollbar{width:8px}.sh-body::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px}',
     'button.chip:focus-visible,.tool:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
+    '.tl-hub{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}.tl-card{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:start;padding:14px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(150deg,rgba(43,179,190,.16),rgba(43,179,190,.02));transition:transform .12s,border-color .12s}.tl-card:hover{transform:translateY(-2px);border-color:var(--accent)}.tl-ci{font-size:26px;margin-bottom:4px}.tl-card b{font-size:14.5px}.tl-card small{font-size:11.5px;color:var(--muted);line-height:1.4}.tl-card em{font-style:normal;font-size:11px;color:var(--accent);margin-top:4px}.tl-back{align-self:flex-start}',
+    '.rb{display:none}',
+    '@media (min-width:900px){.rb{display:block;position:fixed;top:0;left:0;right:0;z-index:950;background:linear-gradient(180deg,#0c1d26,#0a171e);border-bottom:1px solid #1f3640;box-shadow:0 4px 18px rgba(0,0,0,.35);color:#e3eef0;direction:rtl}',
+    ' .rb-tabs{display:flex;align-items:stretch;gap:2px;padding:0 10px;height:38px}.rb-brand{display:flex;align-items:center;gap:8px;padding-inline-end:14px;margin-inline-end:6px;border-inline-end:1px solid #1f3640;font-size:15px}.rb-logo{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:linear-gradient(135deg,#0e7c86,#2bb3be);color:#fff;font-size:15px}',
+    ' .rb-tab{padding:0 14px;color:#9ab4bb;font-size:13.5px;border-radius:8px 8px 0 0;margin-top:4px;position:relative}.rb-tab:hover{color:#fff;background:rgba(255,255,255,.04)}.rb-tab.on{color:#fff;background:#13262f;font-weight:700}.rb-tab.on::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:3px;background:#2bb3be}',
+    ' .rb-sp{flex:1}.rb-search{align-self:center;width:200px;padding:6px 12px;border-radius:18px;border:1px solid #22414b;background:#0d2028;color:#e3eef0;font:inherit;font-size:13px}.rb-min{width:34px;color:#9ab4bb;font-size:16px}',
+    ' .rb-body{background:#13262f;border-top:1px solid #1f3640}.rb-pane{display:flex;align-items:stretch;padding:6px 8px 0;height:86px;overflow-x:auto}',
+    ' .rb-g{display:flex;flex-direction:column;padding:0 6px;border-inline-start:1px solid #22414b}.rb-g:first-child{border:0}.rb-gb{display:flex;gap:2px;flex:1;align-items:stretch}.rb-gt{text-align:center;font-size:11px;color:#6f8d95;padding:2px 0 4px}',
+    ' .rb-b{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:64px;max-width:96px;padding:4px 6px;border-radius:8px;color:#dbe9ec}.rb-b span{font-size:20px;line-height:1}.rb-b small{font-size:11.5px;line-height:1.2;text-align:center}.rb-b.big span{font-size:26px}.rb-b:hover{background:rgba(43,179,190,.16)}.rb-b:active{background:rgba(43,179,190,.3)}',
+    ' body.rb-on .top{display:none}body.rb-on .fab-col{top:calc(var(--rbh) + 12px)}body.rb-on .open-bar.dock{display:none}',
+    ' body.rb-on .sheet:not(.dock){top:calc(var(--rbh) + 12px)}body.rb-on .sheet.dock{max-height:calc(100vh - var(--rbh) - 24px)}body.rb-on #layerSheet{top:calc(var(--rbh) + 12px)}body.rb-on .empty{padding-top:var(--rbh)}}',
+    '@media (max-width:600px){.tl-hub{grid-template-columns:1fr 1fr;gap:8px}.tl-card{padding:11px}}',
     '@media (max-width:600px){.tl-grid{grid-template-columns:1fr 1fr;gap:6px;padding:0 8px 8px}.tool.tl-tile{grid-template-columns:1fr;grid-template-rows:auto auto auto;padding:9px;min-height:0}.tool.tl-tile>span{grid-row:auto;width:32px;height:32px;font-size:17px}.tool.tl-tile>small{-webkit-line-clamp:2}}'
   ].join('');
   document.head.appendChild(css);

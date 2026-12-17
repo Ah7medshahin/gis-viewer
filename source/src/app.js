@@ -571,6 +571,10 @@
   let WB = null; const wbList = async () => { if (WB) return WB; const j = await (await fetch('https://s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json')).json(); WB = Object.keys(j).map(k => ({ n: +k, d: ((j[k].itemTitle || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0] })).filter(x => x.d).sort((a, b) => b.d.localeCompare(a.d)); return WB; };
   const wbUrl = r => 'https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/' + (r || 'latest') + '/{z}/{y}/{x}';
   GV.wbList = wbList;
+  // tile URL templates of the basemap that is open now (used by the 3D view for its ground and mini-map)
+  GV.baseTpl = () => { const I = 'https://server.arcgisonline.com/ArcGIS/rest/services/', T = '/MapServer/tile/{z}/{y}/{x}';
+    return ({ osm: [I + 'World_Street_Map' + T], hyb: [I + 'World_Imagery' + T, I + 'Reference/World_Boundaries_and_Places' + T, I + 'Reference/World_Transportation' + T], sat: [I + 'World_Imagery' + T], wb: [wbUrl(store.get('gv_wbrel'))], none: [] })[baseKey] || [I + 'World_Imagery' + T]; };
+  GV.baseName = () => (BASEMAPS[baseKey] || {}).label || '';
   let curBase = null, baseKey = store.get('gv_base') || 'osm', tilesOk = null;
   async function baseHelp() {
     const st = GV.deskTiles ? await GV.deskTiles.state() : 'none';
