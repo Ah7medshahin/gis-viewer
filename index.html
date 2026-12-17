@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v60";
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v61";
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").then(r=>{window.GV_SWR=r}).catch(()=>{});
 const gvApply=v=>{const go=()=>location.replace(location.pathname+"?u="+v);Promise.all([window.caches?caches.keys().then(k=>Promise.all(k.map(x=>caches.delete(x)))):0,window.GV_SWR?GV_SWR.update().catch(()=>{}):0]).then(go,go)};
 const gvBar=v=>{if(document.getElementById("gvUpd")||!document.body)return;const b=document.createElement("div");b.id="gvUpd";b.textContent="🔄 فيه تحديث جديد للبرنامج — دوس هنا عشان يتحدّث";b.style.cssText="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:#1565c0;color:#fff;padding:12px 18px;border-radius:24px;font:600 15px system-ui;box-shadow:0 4px 16px #0006;cursor:pointer;direction:rtl;max-width:92vw;text-align:center";b.onclick=()=>{b.textContent="⏳ بيتحدّث...";gvApply(v)};document.body.appendChild(b)};
@@ -10816,7 +10816,7 @@ lerc/LercDecode.js:
   // utility-coordination practice values (marked so in the sheet).
   const CLR0 = { 'water|sewer': 3, 'water|storm': 3, 'water|irrig': 3, 'water|power': 1, 'water|light': 1, 'water|tele': 1, 'water|gas': 1, 'sewer|storm': 1, 'sewer|irrig': 1, 'sewer|power': 1, 'sewer|light': 0.6, 'sewer|tele': 0.5, 'sewer|gas': 1, 'storm|power': 1, 'storm|tele': 0.5, 'storm|gas': 1, 'irrig|power': 0.5, 'power|light': 0.3, 'power|tele': 0.3, 'power|gas': 1, 'light|tele': 0.3, 'tele|gas': 0.5, '*': 0.5 };
   const SRC_CLR = { 'water|sewer': 'EXPRO', 'water|storm': 'EXPRO', 'water|irrig': 'EXPRO (مياه غير صالحة للشرب)', 'water|power': 'EXPRO', 'water|light': 'EXPRO', 'water|tele': 'EXPRO', 'water|gas': 'EXPRO' };
-  const P0 = { vert: 0.5, vertAny: 0.3, onLine: 0.5, structGap: 1, hydPanel: 3, panelFront: 1.5, kerb: 0.3, minRun: 4, crossAng: 45, hydKerb: 10, hydBld: 15 };
+  const P0 = { vertLat: 0.3, vert: 0.5, vertAny: 0.3, onLine: 0.5, structGap: 1, hydPanel: 3, panelFront: 1.5, kerb: 0.3, minRun: 4, crossAng: 45, hydKerb: 10, hydBld: 15 };
   const SRC_P = { vert: 'EXPRO 2.9.1.1', hydKerb: 'EXPRO 2.9.6.1', hydBld: 'EXPRO 2.9.6.1' };
   // minimum cover to the top of the pipe (m) — EXPRO: water 1.0 (max 2.0) · gravity sewer 1.0 · storm 1.2 · irrigation 0.9
   const COVER0 = { water: [1, 2], sewer: [1, 6], storm: [1.2, 4], irrig: [0.9, null] };
@@ -10860,7 +10860,7 @@ lerc/LercDecode.js:
         if (g.type === 'Point' || g.type === 'MultiPoint') { const c = g.type === 'Point' ? g.coordinates : g.coordinates[0]; if (f.properties && f.properties.Text != null) return; PT.push({ l, f, d, st, t: typeOf(l, f), p: toM(c) }); return; }
         linesOf(g).forEach(c => { if (c.length < 2) return; const m = c.map(toM); let L = 0; const cum = [0]; for (let i = 1; i < m.length; i++) { L += Math.hypot(m[i][0] - m[i - 1][0], m[i][1] - m[i - 1][1]); cum.push(L); }
           const p = f.properties || {}; const dia = pick(p, RE.dia), od = pick(p, RE.od); const mm = v => v ? (v > 20 ? v / 1000 : v) : null;
-          const o = { l, f, d, st, c: m, cum, L, si: pick(p, RE.si), ei: pick(p, RE.ei), sg: pick(p, RE.sg), eg: pick(p, RE.eg), dia: mm(dia), od: mm(od) || mm(dia), depth: pick(p, RE.depth), cover: pick(p, RE.cover), cable: d === 'power' || d === 'light' || d === 'tele' };
+          const o = { l, f, d, st, c: m, cum, L, si: pick(p, RE.si), ei: pick(p, RE.ei), sg: pick(p, RE.sg), eg: pick(p, RE.eg), dia: mm(dia), od: mm(od) || mm(dia), depth: pick(p, RE.depth), cover: pick(p, RE.cover), cable: d === 'power' || d === 'light' || d === 'tele', lat: /lateral|service|hc|connection|وصل|house/i.test(l.name) };
           // levels the way they come: absolute inverts, or depths below the ground written in the invert fields, or only ground + depth/cover
           const gs = o.sg, ge = o.eg != null ? o.eg : o.sg; o.lvSrc = null;
           if (o.si != null && o.ei != null) { if (gs != null && ge != null && Math.abs(o.si) < 30 && Math.abs(o.ei) < 30 && gs > 50) { o.si = gs - Math.abs(o.si); o.ei = ge - Math.abs(o.ei); o.lvSrc = 'منسوب الأرض − العمق المكتوب في حقل القاع'; } else o.lvSrc = 'مناسيب القاع'; }
@@ -10888,9 +10888,11 @@ lerc/LercDecode.js:
           if (iw != null && is != null) { const crownS = is + (S.od || 0); const gap = iw - crownS; const gW = W === A ? glAt(A, i, r[0]) : glAt(B, j, r[1]), gS = S === A ? glAt(A, i, r[0]) : glAt(B, j, r[1]);
             const dTxt = ' — قاع ' + nm(W) + ' ' + iw.toFixed(2) + (gW != null ? ' (عمق ' + (gW - iw).toFixed(2) + ' من الأرض)' : '') + ' · راسم ' + nm(S) + ' ' + crownS.toFixed(2) + (gS != null ? ' (عمق ' + (gS - crownS).toFixed(2) + ')' : '') + ' · قطر خارجي ' + nm(S) + ' ' + ((S.od || 0) * 1000).toFixed(0) + ' مم';
             if (gW != null && gS != null && Math.abs(gW - gS) > 0.5) add('warn', 'GLDIFF', 'منسوب الأرض عند التقاطع مختلف بين ' + nm(W) + ' (' + gW.toFixed(2) + ') و' + nm(S) + ' (' + gS.toFixed(2) + ') بـ ' + Math.abs(gW - gS).toFixed(2) + ' م — اتأكد إن الشبكتين على نفس المرجع (Datum) قبل ما تعتمد المسافة الرأسية', P, W, S);
-            if (iw < is) add('err', 'WUNDER', 'خط ' + nm(W) + ' جاي تحت خط ' + nm(S) + ' عند التقاطع' + dTxt + ' — المية لازم تعدّي فوق', P, W, S);
-            else if (gap < C.p.vert) add('err', 'VGAP', 'المسافة الرأسية الصافية بين قاع ' + nm(W) + ' وراسم ' + nm(S) + ' ' + gap.toFixed(2) + ' م — أقل من ' + C.p.vert + ' م' + dTxt, P, W, S);
-            else add('info', 'XOK', 'تقاطع ' + nm(W) + ' فوق ' + nm(S) + ' بمسافة صافية ' + gap.toFixed(2) + ' م ✓' + dTxt, P, W, S); }
+            const kn = o => (o.lat ? 'توصيلة ' : 'خط ') + nm(o); const req = (W.lat || S.lat) ? C.p.vertLat : C.p.vert;
+            if (iw < is) add('err', 'WUNDER', kn(W) + ' جاي تحت ' + kn(S) + ' عند التقاطع' + dTxt + ' — المية لازم تعدّي فوق', P, W, S);
+            else if (gap < 0) add('err', 'VGAP', kn(W) + ' فوق ' + kn(S) + ' بس الماسورتين متداخلين ' + (-gap).toFixed(2) + ' م (قاع ' + nm(W) + ' أوطى من راسم ' + nm(S) + ')' + dTxt, P, W, S);
+            else if (gap < req) add('warn', 'VGAP', '✓ ' + kn(S) + ' تحت ' + kn(W) + '، بس المسافة الصافية بين قاع ' + nm(W) + ' وراسم ' + nm(S) + ' ' + gap.toFixed(2) + ' م — أقل من ' + req + ' م المطلوبة' + ((W.lat || S.lat) ? ' للتوصيلات' : '') + dTxt, P, W, S);
+            else add('info', 'XOK', '✓ ' + kn(W) + ' فوق ' + kn(S) + ' بمسافة صافية ' + gap.toFixed(2) + ' م' + dTxt, P, W, S); }
           else add('warn', 'XNOLV', 'تقاطع ' + nm(W) + ' مع ' + nm(S) + ' ومفيش مناسيب — اتأكد إن المية فوق بـ ' + C.p.vert + ' م على الأقل', P, W, S); }
         else if (ia != null && ib != null && !A.cable && !B.cable) { const top = ia > ib ? A : B, bot = top === A ? B : A; const it = Math.max(ia, ib), ibt = Math.min(ia, ib); const gap = it - (ibt + (bot.od || 0)); const gT = top === A ? glAt(A, i, r[0]) : glAt(B, j, r[1]), gB = bot === A ? glAt(A, i, r[0]) : glAt(B, j, r[1]); if (gT != null && gB != null && Math.abs(gT - gB) > 0.5) add('warn', 'GLDIFF', 'منسوب الأرض عند التقاطع مختلف بين ' + nm(A) + ' و' + nm(B) + ' بـ ' + Math.abs(gT - gB).toFixed(2) + ' م — راجع المرجع (Datum)', P, A, B); if (gap < C.p.vertAny) add('err', 'VGAP', 'تقاطع ' + nm(top) + ' فوق ' + nm(bot) + ': المسافة الصافية بين قاع ' + nm(top) + ' (' + it.toFixed(2) + ') وراسم ' + nm(bot) + ' (' + (ibt + (bot.od || 0)).toFixed(2) + ') = ' + gap.toFixed(2) + ' م — أقل من ' + C.p.vertAny + ' م', P, A, B); else add('info', 'XOK', 'تقاطع ' + nm(top) + ' فوق ' + nm(bot) + ' بمسافة صافية ' + gap.toFixed(2) + ' م ✓', P, A, B); }
         if (A.cable || B.cable) add('warn', 'XCABLE', 'كيبل ' + nm(A.cable ? A : B) + ' بيقاطع ' + nm(A.cable ? B : A) + ' — محتاج جلبة/حماية (Sleeve) وبلاطات تحذير عند التقاطع', P, A, B);
@@ -10927,7 +10929,7 @@ lerc/LercDecode.js:
     LN.forEach(A => { if (!NETS.includes(A.d)) return; const hit = new Set(); for (let i = 1; i < A.c.length; i++) { const L = Math.hypot(A.c[i][0] - A.c[i - 1][0], A.c[i][1] - A.c[i - 1][1]); for (let s = 0; s <= L; s += 2) { const p = [A.c[i - 1][0] + (A.c[i][0] - A.c[i - 1][0]) * s / (L || 1), A.c[i - 1][1] + (A.c[i][1] - A.c[i - 1][1]) * s / (L || 1)];
       ZG.near(p[0], p[1], 0).forEach(zi => { const z = ZN[zi]; if (z.d !== 'bld' || hit.has(zi) || p[0] < z.bb[0] || p[0] > z.bb[2] || p[1] < z.bb[1] || p[1] > z.bb[3] || !inRing(p, z.r)) return; hit.add(zi); add('err', 'LBLD', 'خط ' + DISC[A.d].replace(/^\S+\s/, '') + ' داخل حدود مبنى/قطعة', p, A, z); }); } } });
     // 4b) cover depth (needs invert + ground levels on the pipe)
-    LN.forEach(A => { const cv = C.cover[A.d]; if (!cv || A.si == null || A.ei == null || A.sg == null || A.eg == null) return; const dd = A.od || A.dia || 0;
+    LN.forEach(A => { const cv = C.cover[A.d]; if (!cv || A.lat || A.si == null || A.ei == null || A.sg == null || A.eg == null) return; const dd = A.od || A.dia || 0;
       [[A.sg - (A.si + dd), A.c[0], 'البداية'], [A.eg - (A.ei + dd), A.c[A.c.length - 1], 'النهاية']].forEach(([cov, p, w]) => { if (cov < 0 || cov > 30) return;
         if (cov < cv[0]) add('err', 'COVER', 'غطا خط ' + DISC[A.d].replace(/^\S+\s/, '') + ' عند ' + w + ' ' + cov.toFixed(2) + ' م — أقل من ' + cv[0] + ' م', p, A, null);
         else if (cv[1] != null && cov > cv[1]) add('warn', 'COVER', 'خط ' + DISC[A.d].replace(/^\S+\s/, '') + ' عميق عند ' + w + ': غطا ' + cov.toFixed(2) + ' م — أكتر من ' + cv[1] + ' م', p, A, null); }); });
@@ -11017,7 +11019,7 @@ lerc/LercDecode.js:
     const save = () => { const u = { p: {}, clr: {}, cover: {}, notes: C.notes }; Object.keys(C.p).forEach(k => { if (C.p[k] !== P0[k]) u.p[k] = C.p[k]; }); Object.keys(C.clr).forEach(k => { if (C.clr[k] !== CLR0[k]) u.clr[k] = C.clr[k]; }); Object.keys(C.cover).forEach(k => { if (String(C.cover[k]) !== String(COVER0[k])) u.cover[k] = C.cover[k]; }); GV.store.set('gv_clashcfg', JSON.stringify(u)); };
     const inp = (lab, get, set, src, def) => { const r = el('label', 'sty-r'); const i = el('input'); i.type = 'number'; i.step = 0.05; i.value = get(); i.onchange = () => { set(+i.value); save(); i.classList.toggle('chg', +i.value !== def); }; if (def != null && get() !== def) i.classList.add('chg'); r.append(el('span', null, (src ? '📘 ' : '') + lab + (src ? ' <' + src + '>' : '')), i); r.firstChild.textContent = (src ? '📘 ' : '') + lab; if (src) r.title = 'المرجع: ' + src; g3.appendChild(r); };
     g3.appendChild(el('b', 'sty-h', 'تقاطعات'));
-    inp('المية فوق الصرف/السيول عند التقاطع بـ (م)', () => C.p.vert, v => C.p.vert = v, SRC_P.vert, P0.vert); inp('أي تقاطع تاني — مسافة رأسية (م)', () => C.p.vertAny, v => C.p.vertAny = v, null, P0.vertAny); inp('أقل زاوية تقاطع (°)', () => C.p.crossAng, v => C.p.crossAng = v, null, P0.crossAng);
+    inp('المية فوق الصرف/السيول عند التقاطع بـ (م)', () => C.p.vert, v => C.p.vert = v, SRC_P.vert, P0.vert); inp('تقاطع فيه توصيلة منزلية — المية فوق الصرف بـ (م)', () => C.p.vertLat, v => C.p.vertLat = v, null, P0.vertLat); inp('أي تقاطع تاني — مسافة رأسية (م)', () => C.p.vertAny, v => C.p.vertAny = v, null, P0.vertAny); inp('أقل زاوية تقاطع (°)', () => C.p.crossAng, v => C.p.crossAng = v, null, P0.crossAng);
     g3.appendChild(el('b', 'sty-h', 'حنفيات الحريق واللوحات والعناصر'));
     inp('حنفية الحريق — أقصى بُعد عن البلدورة/الطريق (م)', () => C.p.hydKerb, v => C.p.hydKerb = v, SRC_P.hydKerb, P0.hydKerb); inp('حنفية الحريق — أقل بُعد عن المباني (م)', () => C.p.hydBld, v => C.p.hydBld = v, SRC_P.hydBld, P0.hydBld);
     inp('حنفية الحريق بعيد عن لوحة الكهربا (م)', () => C.p.hydPanel, v => C.p.hydPanel = v, null, P0.hydPanel); inp('مساحة قدام اللوحة (م)', () => C.p.panelFront, v => C.p.panelFront = v, null, P0.panelFront);
@@ -16327,7 +16329,7 @@ three/build/three.module.js:
    has added its own tiles, so new tools land in the right section automatically. */
 (function () {
   'use strict';
-  window.GV_APPV = 'v60';
+  window.GV_APPV = 'v61';
   const GV = window.GV; const { $, el } = GV;
   const CATS = [
     { id: 'flow', ic: '🚀', t: 'مسارات الشغل الكاملة', d: 'من أول الملف لحد التسليم خطوة بخطوة', m: ['من الكاد لـ GIS', 'فحص وتسليم داتا GIS'] },
