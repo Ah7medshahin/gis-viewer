@@ -100,7 +100,7 @@
           if (o.si != null && gs != null && (o.si > gs + 0.5 || o.si < gs - 20)) { o.si = o.ei = null; o.badLv = true; } if (o.ei != null && ge != null && (o.ei > ge + 0.5 || o.ei < ge - 20)) { o.si = o.ei = null; o.badLv = true; }
           LN.push(o); }); }); });
     // clashes in one list; data-quality notes, design checks and advice in a separate list
-    const NOTCLASH = new Set(['XNOLV', 'BADLV', 'GLDIFF', 'COVER', 'DRIFT', 'HYDKERB', 'XANG', 'XCABLE', 'XOK']);
+    const NOTCLASH = new Set(['PAR', 'XNOLV', 'BADLV', 'GLDIFF', 'COVER', 'DRIFT', 'HYDKERB', 'XANG', 'XCABLE', 'XOK']);
     const out = [], notes = []; const add = (sev, code, msg, ll, a, b) => (NOTCLASH.has(code) ? notes : out).push({ sev, code, msg, ll: toLL(ll), ga: a && a.f && a.f.wgs ? a.f.wgs.geometry : null, gb: b && b.f && b.f.wgs ? b.f.wgs.geometry : null, a: a ? fid(a.l, a.f) : '', b: b ? fid(b.l, b.f) : '', key: code + '|' + (a ? fid(a.l, a.f) : '') + '|' + (b ? fid(b.l, b.f) : '') + '|' + Math.round(ll[0]) + ',' + Math.round(ll[1]) });
     // segment grid of network lines
     const SG = new Grid(10); LN.forEach((o, oi) => { for (let i = 1; i < o.c.length; i++) SG.add(o.c[i - 1][0], o.c[i - 1][1], o.c[i][0], o.c[i][1], [oi, i]); });
@@ -137,7 +137,7 @@
         SG.near(p[0], p[1], maxC).forEach(([bi, j]) => { if (bi === ai) return; const B = LN[bi]; if (B.d === A.d || !NETS.includes(B.d) || bi < ai) return; const lim = clrOf(C, A.d, B.d); const [dd] = segD(p, B.c[j - 1], B.c[j]); if (dd >= lim || dd < 0.05) return;
           const u = [b[0] - a[0], b[1] - a[1]], v = [B.c[j][0] - B.c[j - 1][0], B.c[j][1] - B.c[j - 1][1]]; const cs = Math.abs(u[0] * v[0] + u[1] * v[1]) / (Math.hypot(...u) * Math.hypot(...v) || 1); if (cs < 0.9) return;
           const r = run_.get(bi) || { n: 0, min: 9, p, lim }; r.n++; if (dd < r.min) { r.min = dd; r.p = p; } run_.set(bi, r); }); } }
-      run_.forEach((r, bi) => { const B = LN[bi]; if (r.n * step < C.p.minRun) return; add(r.min < r.lim / 2 ? 'err' : 'warn', 'PAR', 'خط ' + DISC[A.d].replace(/^\S+\s/, '') + ' ماشي جنب خط ' + DISC[B.d].replace(/^\S+\s/, '') + ' بمسافة ' + r.min.toFixed(2) + ' م لمسافة ~' + (r.n * step) + ' م — الحد الأدنى ' + r.lim + ' م', r.p, A, B); }); });
+      run_.forEach((r, bi) => { const B = LN[bi]; if (r.n * step < C.p.minRun) return; if (A.lat || B.lat) return; add(r.min < r.lim / 2 ? 'err' : 'warn', 'PAR', 'خط ' + DISC[A.d].replace(/^\S+\s/, '') + ' ماشي جنب خط ' + DISC[B.d].replace(/^\S+\s/, '') + ' بمسافة ' + r.min.toFixed(2) + ' م لمسافة ~' + (r.n * step) + ' م — الحد الأدنى ' + r.lim + ' م', r.p, A, B); }); });
     // 3) structures
     const PG = new Grid(5); PT.forEach((o, i) => PG.add(o.p[0], o.p[1], o.p[0], o.p[1], i));
     const KG = new Grid(10); KB.forEach((o, oi) => { for (let i = 1; i < o.c.length; i++) KG.add(o.c[i - 1][0], o.c[i - 1][1], o.c[i][0], o.c[i][1], [oi, i]); });
@@ -305,7 +305,7 @@
     const N = q.N || []; const LIST = tab === 'notes' ? N : q.R.filter(x => x.sev !== 'info');
     box.appendChild(el('div', 'step', '')); const h = box.lastChild;
     const tabs = el('div', 'clash-tabs'); [['clash', '⛔ التعارضات (' + q.R.filter(x => x.sev !== 'info').length + ')'], ['notes', '🛠 مشاكل الداتا والتصميم (' + N.length + ')']].forEach(([k, t]) => { const c = el('button', 'clash-tab' + (tab === k ? ' on' : ''), t); c.onclick = () => { tab = k; filt = 'all'; draw(tab === 'notes' ? N : q.R); showRes(); }; tabs.appendChild(c); }); h.appendChild(tabs);
-    h.appendChild(el('div', 'muted small', tab === 'notes' ? 'حاجات مش تعارض بين شبكتين بس محتاجة مراجعة: تقاطع من غير مناسيب، مناسيب مش منطقية، منسوب أرض مختلف بين شبكتين، أقل غطا، شوب/أزبلت بعيد عن التصميم، حنفية بعيدة عن الطريق، زاوية التقاطع، جلبة الكيبل.' : 'اتفحص ' + q.n.L + ' خط · ' + q.n.P + ' عنصر · ' + q.n.Z + ' حدود (لاندسكيب/مباني) · ' + q.n.K + ' خط بلدورة'));
+    h.appendChild(el('div', 'muted small', tab === 'notes' ? 'حاجات مش تعارض بين شبكتين بس محتاجة مراجعة: خطوط رئيسية ماشية جنب بعض أقرب من المسافة القياسية، تقاطع من غير مناسيب، مناسيب مش منطقية، منسوب أرض مختلف بين شبكتين، أقل غطا، شوب/أزبلت بعيد عن التصميم، حنفية بعيدة عن الطريق، زاوية التقاطع، جلبة الكيبل.' : 'اتفحص ' + q.n.L + ' خط · ' + q.n.P + ' عنصر · ' + q.n.Z + ' حدود (لاندسكيب/مباني) · ' + q.n.K + ' خط بلدورة'));
     const fb = el('div', 'qc-filt'); [['all', 'الكل'], ['new', '🆕 الجديد بس']].forEach(([k, t]) => { const c = el('button', 'chip' + (filt === k ? ' on' : ''), t); c.onclick = () => { filt = k; showRes(); }; fb.appendChild(c); });
     const xl = el('button', 'chip', '⬇️ Excel'); xl.onclick = async () => { const rw = L => [['الحالة', 'النوع', 'الوصف', 'العنصر الأول', 'العنصر التاني', 'جديد؟', 'Lon', 'Lat']].concat(L.map(r => [r.sev === 'err' ? 'تعارض' : 'تنبيه', r.code, r.msg, r.a, r.b, r.isNew ? 'جديد' : '', +r.ll[0].toFixed(7), +r.ll[1].toFixed(7)])); await GV.saveFile('تعارضات_' + ((PJ().find(p => p.id === q.pid) || {}).name || '') + '_' + new Date().toISOString().slice(0, 10) + '.xlsx', await GV.xlsx([{ name: 'التعارضات', rows: rw(q.R.filter(x => x.sev !== 'info')) }, { name: 'مشاكل الداتا والتصميم', rows: rw(N) }])); };
     fb.appendChild(xl); h.appendChild(fb);
