@@ -156,7 +156,7 @@
         crossings.push({ p: new T.Vector3(A.a.x + t * d1x, (yA + yB) / 2, A.a.z + t * d1z), top, bot, gap: (top.y - top.s.path.r0) - (bot.y + bot.s.path.r0), gy: gA, est: A.est || Bq.est }); } }); }
     // stats for the dashboard
     const lenBy = {}; paths.forEach(P => { lenBy[P.d] = (lenBy[P.d] || 0) + P.L; });
-    return { B0, crossings, S, ground, outer, soil, frame, fg, flow, fl, at, pickables, paths, segs, byDisc, clashes, span, datum, O, kx, XZ, llOf, sat, lenBy, box: { x0: ex0, x1: ex1, z0: ez0, z1: ez1, depth: depthB, c: bc }, counts: { segs: segs.length, structs: Object.values(structs).reduce((a, b) => a + b.length, 0), err: CL.filter(r => r.sev === 'err').length, warn: CL.filter(r => r.sev === 'warn').length } };
+    return { B0, crossings, structs: Object.values(structs).flat(), S, ground, outer, soil, frame, fg, flow, fl, at, pickables, paths, segs, byDisc, clashes, span, datum, O, kx, XZ, llOf, sat, lenBy, box: { x0: ex0, x1: ex1, z0: ez0, z1: ez1, depth: depthB, c: bc }, counts: { segs: segs.length, structs: Object.values(structs).reduce((a, b) => a + b.length, 0), err: CL.filter(r => r.sev === 'err').length, warn: CL.filter(r => r.sev === 'warn').length } };
   }
 
   /* ---------- the viewer: 3D scene + 2D map on the open basemap + live cross-section + attributes, like Pro / Civil 3D ---------- */
@@ -185,6 +185,11 @@
     const ren = new T.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true }); ren.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = 1.05;
     const cam = new T.PerspectiveCamera(50, 1, 0.1, 20000);
     const ctl = new window.THREE_Orbit(cam, cv); ctl.enableDamping = true; ctl.dampingFactor = 0.08; ctl.maxPolarAngle = Math.PI * 0.98; ctl.screenSpacePanning = true;
+    // like CAD / Civil 3D: wheel = zoom toward the cursor, press the wheel and drag = pan, left drag = orbit, right drag = pan too
+    ctl.mouseButtons = { LEFT: T.MOUSE.ROTATE, MIDDLE: T.MOUSE.PAN, RIGHT: T.MOUSE.PAN }; ctl.zoomToCursor = true; ctl.panSpeed = 1.2; ctl.minDistance = 0.4;
+    cv.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
+    // wheel close to the target: keep going forward through the scene instead of getting stuck
+    cv.addEventListener('wheel', e => { if (!ctl.enabled) return; const d = cam.position.distanceTo(ctl.target); if (e.deltaY < 0 && d < 1.6) { const f = new T.Vector3(); cam.getWorldDirection(f); const st = Math.min(4, 0.6 + Math.abs(e.deltaY) / 120); cam.position.addScaledVector(f, st); ctl.target.addScaledVector(f, st); } }, { passive: true });
     const comp = new X.EffectComposer(ren); comp.addPass(new X.RenderPass(B.S, cam)); const bloom = new X.UnrealBloomPass(new T.Vector2(512, 512), 0.6, 0.5, 0.75); comp.addPass(bloom); comp.addPass(new X.OutputPass());
     const sz = Math.max(B.box.x1 - B.box.x0, B.box.z1 - B.box.z0), C0 = B.box.c;
     const HOME = { pos: new T.Vector3(C0.x + sz * 0.55, sz * 0.55 + 20, C0.z + sz * 0.75), tgt: new T.Vector3(C0.x, -1, C0.z) };
@@ -210,6 +215,8 @@
     const gNav = grp('التنقل'), gView = grp('العرض'), gAn = grp('التحليل'), gOut = grp('الفيديو');
     tb(gNav, '🛰️', 'من فوق', () => { pauseTour(); groundTo(set.ground); flyRT(HOME.pos, HOME.tgt); }, 'منظر من فوق على الخريطة');
     tb(gNav, '⛏️', 'تحت الأرض', () => { pauseTour(); groundTo(0.15); flyRT(new T.Vector3(C0.x + sz * 0.35, -B.box.depth * 0.35, C0.z + sz * 0.45), new T.Vector3(C0.x, -B.box.depth * 0.55, C0.z)); });
+    tb(gNav, '⏮', 'المنهول اللي قبله', () => { pauseTour(); jumpNode(-1); }, 'روح للمنهول/النقطة اللي ورا (B)');
+    tb(gNav, '⏭', 'المنهول اللي بعده', () => { pauseTour(); jumpNode(1); }, 'روح للمنهول/النقطة اللي قدامك (N)');
     tb(gNav, '🚶', 'نفق', () => { pauseTour(); GV.toast('دوس على أي ماسورة أو كيبل وهمشي جنبه', 4000); R.pickWalk = true; }, 'امشي جنب خط تحت الأرض');
     const gT = tb(gView, '🌍', 'الأرض', () => { set.ground = set.ground > 0.5 ? 0.15 : 0.9; groundTo(set.ground); saveSet(); }, 'الأرض شفافة / ظاهرة');
     const fB = tb(gView, '💧', 'السريان', () => { set.flow = !set.flow; saveSet(); applySet(); fB.classList.toggle('on', set.flow); }, 'حركة السريان جوه الشبكات'); fB.classList.toggle('on', set.flow);
@@ -241,13 +248,15 @@
     pan.appendChild(el('b', 'v3h', 'الشبكات (اضغط عشان تخفي/تظهر)'));
     const nl = el('div', 'v3nets'); Object.keys(B.byDisc).forEach(d => { const c = el('button', 'v3net on'); c.innerHTML = '<i style="background:' + hex(COL[d] || 0xffffff) + '"></i>' + (AR[d] || ({ land: 'لاندسكيب', kerb: 'بلدورة', bld: 'مباني', road: 'طرق' })[d] || d); c.onclick = () => { const on = !c.classList.contains('on'); c.classList.toggle('on', on); B.byDisc[d].forEach(o => o.visible = on); R.hidden = R.hidden || {}; R.hidden[d] = !on; }; nl.appendChild(c); }); pan.appendChild(nl);
     const help = el('div', 'v3d-help'); help.innerHTML = '<b>🧊 العرض الثلاثي — إزاي تقراه</b>'
+      + '<div>🖱 <b>الحركة زي الكاد:</b> عجلة الماوس = زوم ناحية الماوس (ولو قربت بتكمل لقدام) · <b>اضغط العجلة واسحب</b> = تحريك · كليك شمال واسحب = لف · كليك يمين واسحب = تحريك · <b>دبل كليك</b> على أي حاجة = روح لها.</div>'
+      + '<div>⌨️ <b>الكيبورد:</b> W/S أو ↑/↓ قدام وورا · A/D أو ←/→ يمين وشمال · E/Q طلوع ونزول · Shift أسرع · <b>N</b> المنهول اللي بعده · <b>B</b> اللي قبله · مسافة = تشغيل/إيقاف الفيلم.</div>'
       + '<div>🟡 <b>الخط الأصفر</b> في المشهد هو مكان <b>القطاع</b>. اللوحة «قطاع عرضي» على الجنب بترسم الأرض من فوق وتحتها كل شبكة بيقطعها القطاع ده على عمقها الحقيقي، والمسافة بين كل شبكة والتانية. كل ما تتحرك القطاع بيتحدث.</div>'
       + '<div>🗺 <b>الخريطة</b> هي نفس الخريطة الخلفية اللي فاتحها. النقطة الصفرا انت، والمثلث اتجاه نظرك. <b>دوس على أي مكان فيها</b> وهتروحله.</div>'
       + '<div>👆 <b>دوس على أي ماسورة</b>: بياناتها كلها بتظهر تحت، وعمقها في البداية والنهاية، والشبكات اللي بتقاطعها مين فوق مين وبكام متر.</div>'
       + '<div>▶ <b>الفيلم</b> متقسم فصول. ⏸ توقفه في أي وقت، تلف بنفسك وتفتح التفاصيل، وبعدين ▶ كمّل من نفس المكان. ⏮ ⏭ للفصل اللي قبله أو بعده. علّم «🎥 سجّله فيديو» قبل التشغيل عشان يطلع MP4.</div>'
       + '<div>💧 <b>السريان</b>: النقط الماشية جوه الخطوط هي اتجاه السريان. في الصرف والسيول الاتجاه والسرعة محسوبين من مناسيب القاع والقطر (معادلة مانينج، n = 0.013). ⚡ بيلونها: 🔵 أقل من 0.6 م/ث (ترسيب) · 🟢 كويس · 🔴 أكتر من 3 م/ث.</div>'
       + '<div>👻 المواسير <b>الباهتة</b> عمقها تقديري لأن الداتا مفيهاش مناسيب، والمكتوب جنبها «تقديري».</div>';
-    const hx = el('button', 'chip done', 'تمام، فهمت'); hx.onclick = () => { help.style.display = 'none'; GV.store.set('gv_3dhelp2', '1'); }; help.appendChild(hx); main.appendChild(help); if (GV.store.get('gv_3dhelp2')) help.style.display = 'none';
+    const hx = el('button', 'chip done', 'تمام، فهمت'); hx.onclick = () => { help.style.display = 'none'; GV.store.set('gv_3dhelp3', '1'); }; help.appendChild(hx); main.appendChild(help); if (GV.store.get('gv_3dhelp3')) help.style.display = 'none';
     const sp = el('div', 'v3d-speed'); sp.innerHTML = '<span>سرعة المشي</span>'; const spI = el('input'); spI.type = 'range'; spI.min = 0.5; spI.max = 12; spI.step = 0.5; spI.value = 3; sp.appendChild(spI); const ex2 = el('button', 'chip', 'اخرج من النفق'); ex2.onclick = () => endWalk(); sp.appendChild(ex2); sp.style.display = 'none'; main.appendChild(sp); R.spI = spI;
 
     /* ----- picking ----- */
@@ -301,6 +310,19 @@
     function focusCross(c, manual) { R.xi = B.crossings.indexOf(c); R.sel = { kind: 'cross', c, p: c.p.clone() }; renderAtt(); groundTo(Math.min(set.ground, 0.15)); const q = crossPose(c); return manual ? flyRT(q.pos, q.tgt) : fly(q.pos, q.tgt, 1800); }
     function nextClash(dir) { if (!B.clashes.length) return; R.ci = ((R.ci + dir) % B.clashes.length + B.clashes.length) % B.clashes.length; focusClash(B.clashes[R.ci], true); }
     function nextCross(dir) { if (!B.crossings.length) return; R.xi = (((R.xi == null ? -1 : R.xi) + dir) % B.crossings.length + B.crossings.length) % B.crossings.length; focusCross(B.crossings[R.xi], true); }
+    /* ----- moving around like in CAD: next manhole, keyboard, double-click ----- */
+    const nodePts = (() => { const L = B.structs.filter(x => x.t === 'manhole' || x.t === 'valve' || x.t === 'box').map(x => ({ p: new T.Vector3(x.x, x.y0 + 0.3, x.z), lab: (AR[x.d] || '') + ' — ' + x.l.name, it: x })); if (L.length < 2) B.paths.forEach(P => [P.pts[0], P.pts[P.pts.length - 1]].forEach(q => { if (!L.some(o => o.p.distanceTo(q) < 0.5)) L.push({ p: q.clone(), lab: 'طرف خط ' + (AR[P.d] || ''), P }); })); return L; })();
+    function jumpNode(dir) { if (!nodePts.length) return; const f = new T.Vector3(); cam.getWorldDirection(f); f.y = 0; if (f.lengthSq() < 1e-6) f.set(0, 0, -1); f.normalize(); f.multiplyScalar(dir); const F0 = ctl.target.clone();
+      let best = null, bs = Infinity; nodePts.forEach(o => { const v = o.p.clone().sub(F0); v.y = 0; const d = v.length(); if (d < 1) return; const cos = v.dot(f) / d; if (cos < 0.5) return; const sc = d * (2 - cos); if (sc < bs) { bs = sc; best = o; } });
+      if (!best) { GV.toast(dir > 0 ? 'مفيش منهول قدامك في الاتجاه ده — لف الكاميرا' : 'مفيش منهول وراك', 3000); return; }
+      const off = cam.position.clone().sub(ctl.target); const len = Math.min(Math.max(off.length(), 5), 12); off.setLength(len); if (cam.position.y < 0) off.y = Math.max(off.y, 0.6); flyRT(best.p.clone().add(off), best.p.clone(), 900);
+      if (best.it) { R.sel = { kind: 'struct', it: best.it, p: best.p.clone() }; renderAtt(); } else GV.toast(best.lab, 2000); }
+    const keys = new Set(); const onKey = e => { if (/INPUT|SELECT|TEXTAREA/.test((e.target || {}).tagName || '')) return; const k = e.key.toLowerCase(); if (e.type === 'keydown') { if (k === 'n') { pauseTour(); jumpNode(1); return; } if (k === 'b') { pauseTour(); jumpNode(-1); return; } if (k === ' ' ) { e.preventDefault(); pp.click(); return; } keys.add(k); if (/^(w|a|s|d|q|e|arrowup|arrowdown|arrowleft|arrowright)$/.test(k)) { e.preventDefault(); pauseTour(); } } else keys.delete(k); };
+    window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKey); R.onKey = onKey;
+    function keyMove(dt) { if (!keys.size || !ctl.enabled) return; const f = new T.Vector3(); cam.getWorldDirection(f); f.y = 0; if (f.lengthSq() < 1e-6) return; f.normalize(); const r = new T.Vector3(-f.z, 0, f.x); const sp = (keys.has('shift') ? 12 : 4) * dt; const m = new T.Vector3();
+      if (keys.has('w') || keys.has('arrowup')) m.add(f); if (keys.has('s') || keys.has('arrowdown')) m.sub(f); if (keys.has('d') || keys.has('arrowright')) m.add(r); if (keys.has('a') || keys.has('arrowleft')) m.sub(r); if (keys.has('e')) m.y += 1; if (keys.has('q')) m.y -= 1;
+      if (m.lengthSq()) { m.normalize().multiplyScalar(sp); cam.position.add(m); ctl.target.add(m); } }
+    cv.addEventListener('dblclick', e => { const r = cv.getBoundingClientRect(); mouse.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(mouse, cam); let hit = ray.intersectObjects(B.pickables, false)[0]; let pt = hit && hit.point; if (!pt) { const pl0 = new T.Plane(new T.Vector3(0, 1, 0), 1.2); pt = new T.Vector3(); if (!ray.ray.intersectPlane(pl0, pt)) return; } pauseTour(); endWalk(); const off = cam.position.clone().sub(ctl.target); off.setLength(Math.min(Math.max(off.length() * 0.6, 4), 15)); flyRT(pt.clone().add(off), pt.clone(), 800); });
     /* ----- tunnel walk (advances on the film clock) ----- */
     function startWalk(P) { if (P.pts.length < 2) return; R.walk = { P, s: 0 }; ctl.enabled = false; sp.style.display = ''; groundTo(0.12); selPath(P); }
     function endWalk() { R.walk = null; sp.style.display = 'none'; ctl.enabled = true; }
@@ -422,7 +444,7 @@
     window.addEventListener('resize', size); R.size = size; size();
     const fArr = B.flow.geometry.attributes.position; let fr = 0;
     const loop = now => { if (!R || R.wrap !== wrap) return; const dt = Math.min(0.1, (now - last) / 1000); last = now; const time = (now - R.t0) / 1000; fr++;
-      if (R.gFade) R.gFade(now); if (R.rt) R.rt(now);
+      if (R.gFade) R.gFade(now); if (R.rt) R.rt(now); keyMove(dt);
       if (!R.paused && !R.rt) { R.vt += dt * 1000; const as = R.anims.slice(); as.forEach(a => { const k = Math.min(1, (R.vt - a.t0) / a.ms); a.fn(k); if (k >= 1) { R.anims.splice(R.anims.indexOf(a), 1); a.res(); } }); }
       let F;
       if (R.walk) { const W = R.walk, P = W.P; if (!R.paused) W.s = Math.min(P.L3, W.s + dt * (W.speed || +R.spI.value)); const p = B.at(P, Math.min(W.s, P.L3 - 0.01)), q2 = B.at(P, Math.min(P.L3 - 0.001, W.s + 0.5)); const dir = q2.clone().sub(p); dir.y = 0; if (dir.lengthSq() < 1e-6) dir.set(1, 0, 0); dir.normalize(); const side = new T.Vector3(-dir.z, 0, dir.x);
@@ -443,7 +465,7 @@
     R.api = { startTour, gotoCh, pauseTour, resume, focusClash, focusCross, nextClash, startWalk, selPath, B, CH, section: () => sec0 };
     GV._v3d = R;
   }
-  function close() { if (!R) return; if (R.rec) try { R.rec.mr.stop(); } catch (e) { } if (R.tour) R.tour.alive = false; cancelAnimationFrame(R.raf); window.removeEventListener('resize', R.size); try { R.ren.dispose(); } catch (e) { } R.wrap.remove(); R = null; GV._v3d = null; }
+  function close() { if (!R) return; if (R.onKey) { window.removeEventListener('keydown', R.onKey); window.removeEventListener('keyup', R.onKey); } if (R.rec) try { R.rec.mr.stop(); } catch (e) { } if (R.tour) R.tour.alive = false; cancelAnimationFrame(R.raf); window.removeEventListener('resize', R.size); try { R.ren.dispose(); } catch (e) { } R.wrap.remove(); R = null; GV._v3d = null; }
   GV.open3D = open;
   /* ---------- launcher: which data ---------- */
   const sh = el('div', 'sheet panel right'); sh.id = 'v3dSheet';
