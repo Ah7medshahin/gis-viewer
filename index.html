@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v63";
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v64";
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").then(r=>{window.GV_SWR=r}).catch(()=>{});
 const gvApply=v=>{const go=()=>location.replace(location.pathname+"?u="+v);Promise.all([window.caches?caches.keys().then(k=>Promise.all(k.map(x=>caches.delete(x)))):0,window.GV_SWR?GV_SWR.update().catch(()=>{}):0]).then(go,go)};
 const gvBar=v=>{if(document.getElementById("gvUpd")||!document.body)return;const b=document.createElement("div");b.id="gvUpd";b.textContent="🔄 فيه تحديث جديد للبرنامج — دوس هنا عشان يتحدّث";b.style.cssText="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:#1565c0;color:#fff;padding:12px 18px;border-radius:24px;font:600 15px system-ui;box-shadow:0 4px 16px #0006;cursor:pointer;direction:rtl;max-width:92vw;text-align:center";b.onclick=()=>{b.textContent="⏳ بيتحدّث...";gvApply(v)};document.body.appendChild(b)};
@@ -10869,7 +10869,9 @@ lerc/LercDecode.js:
           // implausible levels (zero, typos, another datum) are not used
           if (o.si != null && gs != null && (o.si > gs + 0.5 || o.si < gs - 20)) { o.si = o.ei = null; o.badLv = true; } if (o.ei != null && ge != null && (o.ei > ge + 0.5 || o.ei < ge - 20)) { o.si = o.ei = null; o.badLv = true; }
           LN.push(o); }); }); });
-    const out = []; const add = (sev, code, msg, ll, a, b) => out.push({ sev, code, msg, ll: toLL(ll), a: a ? fid(a.l, a.f) : '', b: b ? fid(b.l, b.f) : '', key: code + '|' + (a ? fid(a.l, a.f) : '') + '|' + (b ? fid(b.l, b.f) : '') + '|' + Math.round(ll[0]) + ',' + Math.round(ll[1]) });
+    // the list holds clashes only — no data-quality notes, design advice or checks that are not a conflict between two things
+    const NOTCLASH = new Set(['XNOLV', 'BADLV', 'GLDIFF', 'COVER', 'DRIFT', 'HYDKERB', 'XANG', 'XCABLE', 'XOK']);
+    const out = []; const add = (sev, code, msg, ll, a, b) => NOTCLASH.has(code) ? 0 : out.push({ sev, code, msg, ll: toLL(ll), a: a ? fid(a.l, a.f) : '', b: b ? fid(b.l, b.f) : '', key: code + '|' + (a ? fid(a.l, a.f) : '') + '|' + (b ? fid(b.l, b.f) : '') + '|' + Math.round(ll[0]) + ',' + Math.round(ll[1]) });
     // segment grid of network lines
     const SG = new Grid(10); LN.forEach((o, oi) => { for (let i = 1; i < o.c.length; i++) SG.add(o.c[i - 1][0], o.c[i - 1][1], o.c[i][0], o.c[i][1], [oi, i]); });
     const glAt = (o, i, t) => { if (o.sg == null) return null; const e = o.eg != null ? o.eg : o.sg; if (!o.L) return o.sg; const s = (o.cum[i - 1] + t * (o.cum[i] - o.cum[i - 1])) / o.L; return o.sg + (e - o.sg) * s; };
@@ -16327,7 +16329,7 @@ three/build/three.module.js:
    has added its own tiles, so new tools land in the right section automatically. */
 (function () {
   'use strict';
-  window.GV_APPV = 'v63';
+  window.GV_APPV = 'v64';
   const GV = window.GV; const { $, el } = GV;
   const CATS = [
     { id: 'flow', ic: '🚀', t: 'مسارات الشغل الكاملة', d: 'من أول الملف لحد التسليم خطوة بخطوة', m: ['من الكاد لـ GIS', 'فحص وتسليم داتا GIS'] },

@@ -99,7 +99,9 @@
           // implausible levels (zero, typos, another datum) are not used
           if (o.si != null && gs != null && (o.si > gs + 0.5 || o.si < gs - 20)) { o.si = o.ei = null; o.badLv = true; } if (o.ei != null && ge != null && (o.ei > ge + 0.5 || o.ei < ge - 20)) { o.si = o.ei = null; o.badLv = true; }
           LN.push(o); }); }); });
-    const out = []; const add = (sev, code, msg, ll, a, b) => out.push({ sev, code, msg, ll: toLL(ll), a: a ? fid(a.l, a.f) : '', b: b ? fid(b.l, b.f) : '', key: code + '|' + (a ? fid(a.l, a.f) : '') + '|' + (b ? fid(b.l, b.f) : '') + '|' + Math.round(ll[0]) + ',' + Math.round(ll[1]) });
+    // the list holds clashes only — no data-quality notes, design advice or checks that are not a conflict between two things
+    const NOTCLASH = new Set(['XNOLV', 'BADLV', 'GLDIFF', 'COVER', 'DRIFT', 'HYDKERB', 'XANG', 'XCABLE', 'XOK']);
+    const out = []; const add = (sev, code, msg, ll, a, b) => NOTCLASH.has(code) ? 0 : out.push({ sev, code, msg, ll: toLL(ll), a: a ? fid(a.l, a.f) : '', b: b ? fid(b.l, b.f) : '', key: code + '|' + (a ? fid(a.l, a.f) : '') + '|' + (b ? fid(b.l, b.f) : '') + '|' + Math.round(ll[0]) + ',' + Math.round(ll[1]) });
     // segment grid of network lines
     const SG = new Grid(10); LN.forEach((o, oi) => { for (let i = 1; i < o.c.length; i++) SG.add(o.c[i - 1][0], o.c[i - 1][1], o.c[i][0], o.c[i][1], [oi, i]); });
     const glAt = (o, i, t) => { if (o.sg == null) return null; const e = o.eg != null ? o.eg : o.sg; if (!o.L) return o.sg; const s = (o.cum[i - 1] + t * (o.cum[i] - o.cum[i - 1])) / o.L; return o.sg + (e - o.sg) * s; };
