@@ -84,6 +84,7 @@
             const flowRev = (d === 'sewer' || d === 'storm') && si != null && ei != null && ei > si;
             const id = String(pickS(p, RE.id) || ''); const path = { pts: flowRev ? pts.slice().reverse() : pts, gys: flowRev ? gys.slice().reverse() : gys, d, l, f, id, dia, mat: pickS(p, RE.mat), L, r, r0, est, si, ei, src: si != null && ei != null && datum != null ? 'من مناسيب القاع في الداتا' : dep != null ? 'من حقل العمق في الداتا' : 'تقديري (مفيش مناسيب في الداتا)' };
             if ((d === 'sewer' || d === 'storm') && si != null && ei != null && L > 0 && r0 > 0.02) { const S = Math.abs(si - ei) / L, D = r0 * 2; path.S = S; path.v = S > 0 ? (1 / 0.013) * Math.pow(D / 4, 2 / 3) * Math.sqrt(S) : 0; path.Q = path.v * Math.PI * D * D / 4; }
+            { const hr = GV.hydroOf && GV.hydroOf(f); if (hr && hr.v != null) { path.v = hr.v; path.hyd = hr; } }
             paths.push(path); for (let i = 1; i < pts.length; i++) segs.push({ a: pts[i - 1], b: pts[i], r, d, path, est, ga: gys[i - 1], gb: gys[i] }); }); }
         else if (g.type === 'Point') { if (p.Text != null) return; const xz = XZ(g.coordinates); const t = GV.clashType ? GV.clashType(l, f) : 'struct';
           const gl0 = pick(p, RE.gl), il = pick(p, RE.il); const gy = groundAt(g.coordinates[0], g.coordinates[1], gl0);
@@ -273,6 +274,7 @@
         h += tr('عمق القاع', 'البداية ' + dS.toFixed(2) + ' م · النهاية ' + dE.toFixed(2) + ' م', P.est ? 'est' : '');
         if (P.si != null) h += tr('منسوب القاع', P.si.toFixed(2) + ' ← ' + P.ei.toFixed(2));
         if (P.S != null) h += tr('الميل', (P.S * 100).toFixed(2) + ' %' + (P.S < 0.003 ? ' <b class="bad">ضعيف</b>' : '')) + tr('السرعة (مانينج، مليانة)', P.v.toFixed(2) + ' م/ث ' + (P.v < 0.6 ? '<b class="bad">أقل من 0.6 — ترسيب</b>' : P.v > 3 ? '<b class="bad">أكتر من 3</b>' : '✓')) + tr('السعة وهي مليانة', (P.Q * 1000).toFixed(1) + ' لتر/ث');
+        if (P.hyd) { const H = P.hyd; h += tr('💧 من التحليل الهيدروليكي', H.qd != null ? 'تصرف تصميمي ' + H.qd.toFixed(2) + ' ل/ث · d/D ' + (H.dD != null ? H.dD.toFixed(2) : 'مليان') + ' · سرعة ' + (H.v != null ? H.v.toFixed(2) : '—') + ' م/ث' : 'تصرف ' + Math.abs(H.Qls || 0).toFixed(2) + ' ل/ث · سرعة ' + (H.v != null ? H.v.toFixed(2) : '—') + ' م/ث'); }
         h += tr('مصدر العمق', P.src, P.est ? 'est' : '');
         const xs = B.crossings.filter(c => c.top.s.path === P || c.bot.s.path === P);
         if (xs.length) { h += '</table><b class="v3h">✚ بيقاطع (' + xs.length + ')</b><table class="v3t">'; xs.slice(0, 20).forEach((c, i) => { const other = c.top.s.path === P ? c.bot.s.path : c.top.s.path, above = c.top.s.path === P; h += tr('<i class="v3dot" style="background:' + hex(COL[other.d]) + '"></i>' + (AR[other.d] || '') + ' ' + esc(other.id || other.l.name), (above ? '⬆ فوقه' : '⬇ تحته') + ' بفاصل <b' + (c.gap < 0.3 ? ' class="bad"' : '') + '>' + gapTxt2(c.gap) + '</b> <button class="chip sm" data-x="' + B.crossings.indexOf(c) + '">روح</button>'); }); }
