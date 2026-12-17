@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v52";
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v53";
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").then(r=>{window.GV_SWR=r}).catch(()=>{});
 const gvApply=v=>{const go=()=>location.replace(location.pathname+"?u="+v);Promise.all([window.caches?caches.keys().then(k=>Promise.all(k.map(x=>caches.delete(x)))):0,window.GV_SWR?GV_SWR.update().catch(()=>{}):0]).then(go,go)};
 const gvBar=v=>{if(document.getElementById("gvUpd")||!document.body)return;const b=document.createElement("div");b.id="gvUpd";b.textContent="🔄 فيه تحديث جديد للبرنامج — دوس هنا عشان يتحدّث";b.style.cssText="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:#1565c0;color:#fff;padding:12px 18px;border-radius:24px;font:600 15px system-ui;box-shadow:0 4px 16px #0006;cursor:pointer;direction:rtl;max-width:92vw;text-align:center";b.onclick=()=>{b.textContent="⏳ بيتحدّث...";gvApply(v)};document.body.appendChild(b)};
@@ -15443,7 +15443,7 @@ three/build/three.module.js:
 (function () {
   'use strict';
   const GV = window.GV; const { $, el } = GV;
-  const COL = { water: 0x22d3ee, sewer: 0xf59e0b, storm: 0x2dd4bf, irrig: 0xc084fc, power: 0xff3b3b, light: 0xfde047, tele: 0xfb923c, gas: 0xfacc15, other: 0xcbd5e1, land: 0x4ade80, kerb: 0xe2e8f0, bld: 0x94a3b8, road: 0x64748b };
+  const COL = { water: 0x22d3ee, sewer: 0xc2702a, storm: 0x2dd4bf, irrig: 0xc084fc, power: 0xff3b3b, light: 0xfde047, tele: 0xfb923c, gas: 0xfacc15, other: 0xcbd5e1, land: 0x4ade80, kerb: 0xe2e8f0, bld: 0x94a3b8, road: 0x64748b };
   const DEPTH = { water: 1.2, sewer: 2.5, storm: 2.0, irrig: 0.9, power: 0.9, light: 0.7, tele: 0.6, gas: 1.0, other: 1.0 };
   const DIA0 = { water: 0.16, sewer: 0.25, storm: 0.6, irrig: 0.1, power: 0.08, light: 0.05, tele: 0.1, gas: 0.1, other: 0.1 };
   const AR = { water: 'مياه', sewer: 'صرف صحي', storm: 'سيول', irrig: 'ري', power: 'كهرباء', light: 'إنارة', tele: 'اتصالات', gas: 'غاز', other: 'أخرى' };
@@ -15506,7 +15506,7 @@ three/build/three.module.js:
     gls.sort((a, b) => a - b); const datum = gls.length ? gls[Math.floor(gls.length / 2)] : null;
     const groundAt = (lon, lat, fb) => { if (surf && datum != null) { const v = surf.sample(lon, lat); if (v != null) return v - datum; } return fb != null && datum != null ? fb - datum : 0; };
     const pickables = [], byDisc = {}; const add = (d, o) => { (byDisc[d] = byDisc[d] || []).push(o); S.add(o); };
-    const mat = (d, extra) => new T.MeshStandardMaterial(Object.assign({ color: COL[d] || COL.other, roughness: 0.3, metalness: 0.35, emissive: COL[d] || COL.other, emissiveIntensity: d === 'water' ? 0.75 : 0.55 }, extra || {}));
+    const mat = (d, extra) => new T.MeshStandardMaterial(Object.assign({ color: COL[d] || COL.other, roughness: 0.45, metalness: 0.2, emissive: COL[d] || COL.other, emissiveIntensity: d === 'water' ? 0.35 : 0.22 }, extra || {}));
     const cyl = new T.CylinderGeometry(1, 1, 1, 18, 1, true), sph = new T.SphereGeometry(1, 14, 10), box = new T.BoxGeometry(1, 1, 1), up = new T.Vector3(0, 1, 0);
     const segs = [], structs = {}, paths = []; let minY = 0;
     layers.forEach(l => { const d = l.disc || discOf(l.name); if (/^(land|kerb|bld|road)$/.test(d)) return;
@@ -15554,7 +15554,7 @@ three/build/three.module.js:
     const span = Math.max(bw, bd) * 2.6 + 120;
     const gM = new T.MeshStandardMaterial({ color: 0x9aa6a8, transparent: true, opacity: 0.92, side: T.DoubleSide, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 });
     const gG = new T.PlaneGeometry(1, 1); gG.rotateX(-Math.PI / 2); const ground = new T.Mesh(gG, gM); ground.scale.set(span, 1, span); ground.renderOrder = 5; S.add(ground);
-    const oM = new T.MeshStandardMaterial({ color: 0x55605f, transparent: true, opacity: 0.92, side: T.DoubleSide, depthWrite: false, roughness: 1 }); const outer = new T.Mesh(gG.clone(), oM); outer.scale.set(span * 5, 1, span * 5); outer.position.y = -0.06; outer.renderOrder = 4; S.add(outer);
+    const oM = new T.MeshStandardMaterial({ color: 0x55605f, transparent: true, opacity: 0.92, side: T.DoubleSide, depthWrite: false, roughness: 1 }); const outer = new T.Mesh(gG.clone(), oM); outer.scale.set(span * 5, 1, span * 5); outer.position.y = -Math.max(0.3, span / 4000); outer.renderOrder = 4; S.add(outer);
     const fitPlane = (mesh, m) => { const a = XZ([m.bb[0], m.bb[1]]), b = XZ([m.bb[2], m.bb[3]]); mesh.scale.set(b[0] - a[0], 1, a[1] - b[1]); mesh.position.x = (a[0] + b[0]) / 2; mesh.position.z = (a[1] + b[1]) / 2; const t = new T.CanvasTexture(m.cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; mesh.material.map = t; mesh.material.color.set(0xffffff); mesh.material.needsUpdate = true; };
     const llOf = (X, Z) => [X / kx + O[0], -Z / 110540 + O[1]];
     const B0 = {}; const sat = (async () => { const h = span / 2, a = llOf(-h, h), b = llOf(h, -h); const tp = opt.tpls; const m = await mosaic([a[0], a[1], b[0], b[1]], 64, tp); if (m) fitPlane(ground, m); B0.mos = m; const H = span * 2.5, c = llOf(-H, H), d2 = llOf(H, -H); const m2 = await mosaic([c[0], c[1], d2[0], d2[1]], 36, tp.slice(0, 1)); if (m2) fitPlane(outer, m2); return m; })();
@@ -15606,7 +15606,7 @@ three/build/three.module.js:
     const ls = (layers || []).filter(l => l.features && l.features.length && l.leaf); if (!ls.length) return GV.toast('مفيش طبقات للعرض');
     meta = meta || {}; close(); const T = window.THREE, X = window.THREE_X;
     if (meta.pid && GV.runClash && (!GV.clashLast || GV.clashLast.pid !== meta.pid)) try { GV.runClash(meta.pid, true); } catch (e) { }
-    const set = Object.assign({ ex: 2, ground: 0.9, labels: true, flow: true, flowMode: 'net', bloom: true, place: true }, (() => { try { return JSON.parse(GV.store.get('gv_3dset') || '{}'); } catch (e) { return {}; } })());
+    const set = Object.assign({ ex: 2, ground: 0.9, labels: true, flow: true, flowMode: 'net', bloom: false, place: true }, (() => { try { return JSON.parse(GV.store.get('gv_3dset') || '{}'); } catch (e) { return {}; } })());
     const saveSet = () => GV.store.set('gv_3dset', JSON.stringify(set));
     let tpls = GV.baseTpl ? GV.baseTpl() : []; if (!tpls.length) tpls = ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'];
     // ---------- layout ----------
@@ -15620,7 +15620,7 @@ three/build/three.module.js:
     let B; try { B = build(ls, { ex: set.ex, tpls, surface: GV.surfaces && GV.surfaces.length ? GV.surfaces[GV.surfaces.length - 1] : null }); } finally { $('#busy').classList.remove('show'); }
     if (!B) { wrap.remove(); return GV.toast('الطبقات مفيهاش إحداثيات'); }
     mapBox.querySelector('small').textContent = GV.baseName ? GV.baseName() : '';
-    const ren = new T.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true }); ren.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = 1.05;
+    const ren = new T.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true, logarithmicDepthBuffer: true }); ren.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = 1.05;
     const cam = new T.PerspectiveCamera(50, 1, 0.1, 20000);
     const ctl = new window.THREE_Orbit(cam, cv); ctl.enableDamping = true; ctl.dampingFactor = 0.08; ctl.maxPolarAngle = Math.PI * 0.98; ctl.screenSpacePanning = true;
     // like CAD / Civil 3D: wheel = zoom toward the cursor, press the wheel and drag = pan, left drag = orbit, right drag = pan too
@@ -15628,7 +15628,7 @@ three/build/three.module.js:
     cv.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
     // wheel close to the target: keep going forward through the scene instead of getting stuck
     cv.addEventListener('wheel', e => { if (!ctl.enabled) return; const d = cam.position.distanceTo(ctl.target); if (e.deltaY < 0 && d < 1.6) { const f = new T.Vector3(); cam.getWorldDirection(f); const st = Math.min(4, 0.6 + Math.abs(e.deltaY) / 120); cam.position.addScaledVector(f, st); ctl.target.addScaledVector(f, st); } }, { passive: true });
-    const comp = new X.EffectComposer(ren); comp.addPass(new X.RenderPass(B.S, cam)); const bloom = new X.UnrealBloomPass(new T.Vector2(512, 512), 0.6, 0.5, 0.75); comp.addPass(bloom); comp.addPass(new X.OutputPass());
+    const comp = new X.EffectComposer(ren); comp.addPass(new X.RenderPass(B.S, cam)); const bloom = new X.UnrealBloomPass(new T.Vector2(512, 512), 0.4, 0.4, 0.92); comp.addPass(bloom); comp.addPass(new X.OutputPass());
     const sz = Math.max(B.box.x1 - B.box.x0, B.box.z1 - B.box.z0), C0 = B.box.c;
     const HOME = { pos: new T.Vector3(C0.x + sz * 0.55, sz * 0.55 + 20, C0.z + sz * 0.75), tgt: new T.Vector3(C0.x, -1, C0.z) };
     cam.position.copy(HOME.pos); ctl.target.copy(HOME.tgt); ctl.update();
@@ -15642,8 +15642,10 @@ three/build/three.module.js:
     // probe: where the cross-section is cut (yellow line from the ground down)
     const probe = new T.Group(); const pl = new T.Mesh(new T.CylinderGeometry(0.05, 0.05, 1, 8), new T.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.85 })); probe.add(pl);
     const pr = new T.Mesh(new T.TorusGeometry(0.9, 0.05, 8, 40), new T.MeshBasicMaterial({ color: 0xfde047 })); pr.rotation.x = Math.PI / 2; probe.add(pr);
-    const plane = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.07, side: T.DoubleSide, depthWrite: false })); probe.add(plane); B.S.add(probe);
-    const applySet = () => { B.ground.material.opacity = set.ground; B.outer.material.opacity = Math.min(set.ground, 0.92); B.flow.visible = set.flow; flowColors(); };
+    const plane = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.035, side: T.DoubleSide, depthWrite: false })); probe.add(plane); const pe = new T.LineSegments(new T.EdgesGeometry(new T.PlaneGeometry(1, 1)), new T.LineBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.55 })); plane.add(pe); B.S.add(probe);
+    R.gCur = set.ground;
+    const setG = o => { [B.ground.material, B.outer.material].forEach(m => { const tr = o < 0.97; if (m.transparent !== tr) { m.transparent = tr; m.depthWrite = !tr; m.needsUpdate = true; } m.opacity = o; }); };
+    const applySet = () => { R.gCur = set.ground; B.flow.visible = set.flow; flowColors(); };
     function flowColors() { const ca = B.flow.geometry.attributes.color; const tc = new T.Color(); B.fl.forEach((o, i) => { const vc = set.flowMode === 'vel' ? velCol(o.P.v) : null; tc.set(vc != null ? vc : (COL[o.P.d] || 0xffffff)); if (vc == null) tc.lerp(new T.Color(0xffffff), 0.45); ca.array[i * 3] = tc.r; ca.array[i * 3 + 1] = tc.g; ca.array[i * 3 + 2] = tc.b; }); ca.needsUpdate = true; }
     applySet();
 
@@ -15742,7 +15744,7 @@ three/build/three.module.js:
     const orbit = (c, rad, h, a0, a1, ms) => anim(ms, k => { const a = a0 + (a1 - a0) * k; cam.position.set(c.x + Math.cos(a) * rad, c.y + h, c.z + Math.sin(a) * rad); ctl.target.copy(c); });
     const waitV = ms => anim(ms, () => { });
     function flyRT(pos, tgt, ms) { const p0 = cam.position.clone(), t0 = ctl.target.clone(), t1 = performance.now(); ms = ms || 1400; return new Promise(res => { R.rt = now => { const k = Math.min(1, (now - t1) / ms), e = ease(k); cam.position.lerpVectors(p0, pos, e); ctl.target.lerpVectors(t0, tgt, e); if (k >= 1) { R.rt = null; res(); } }; }); }
-    function groundTo(v, ms) { const a = B.ground.material.opacity, t1 = performance.now(); ms = ms || 1200; R.gFade = now => { const k = Math.min(1, (now - t1) / ms); const o = a + (v - a) * ease(k); B.ground.material.opacity = o; B.outer.material.opacity = Math.min(o, 0.92); if (k >= 1) R.gFade = null; }; }
+    function groundTo(v, ms) { const a = R.gCur, t1 = performance.now(); ms = ms || 1200; R.gFade = now => { const k = Math.min(1, (now - t1) / ms); R.gCur = a + (v - a) * ease(k); if (k >= 1) R.gFade = null; }; }
     function focusClash(c, manual) { R.ci = B.clashes.indexOf(c); R.sel = { kind: 'clash', c, p: c.pos.clone() }; renderAtt(); groundTo(Math.min(set.ground, 0.2)); const d = 7; const pos = new T.Vector3(c.pos.x + d, c.pos.y + d * 0.5, c.pos.z + d * 0.8); return manual ? flyRT(pos, c.pos.clone()) : fly(pos, c.pos.clone(), 1800); }
     function crossPose(c) { const dir = c.top.s.b.clone().sub(c.top.s.a); dir.y = 0; dir.normalize(); const side = new T.Vector3(-dir.z, 0, dir.x); return { pos: c.p.clone().addScaledVector(dir, -7).addScaledVector(side, 2.5).add(new T.Vector3(0, 1.8, 0)), tgt: c.p.clone() }; }
     function focusCross(c, manual) { R.xi = B.crossings.indexOf(c); R.sel = { kind: 'cross', c, p: c.p.clone() }; renderAtt(); groundTo(Math.min(set.ground, 0.15)); const q = crossPose(c); return manual ? flyRT(q.pos, q.tgt) : fly(q.pos, q.tgt, 1800); }
@@ -15770,7 +15772,7 @@ three/build/three.module.js:
       const nets = Object.keys(B.lenBy).filter(d => AR[d]); const P0 = B.paths.slice().sort((a, b) => b.L - a.L)[0];
       const xs = B.crossings.slice().sort((a, b) => a.gap - b.gap).slice(0, 8); const cls = B.clashes.filter(c => !/^(WUNDER|VGAP|XNOLV|XCABLE|XOK)$/.test(c.r.code)).sort((a, b) => (a.r.sev === 'err' ? 0 : 1) - (b.r.sev === 'err' ? 0 : 1)).slice(0, 6);
       const L = [
-        { t: 'مكان المشروع', run: async () => { R.sel = null; renderAtt(); B.ground.material.opacity = 0.95; B.outer.material.opacity = 0.92; cam.position.set(C0.x, sz * 3 + 250, C0.z + sz * 0.6 + 60); ctl.target.set(C0.x, 0, C0.z);
+        { t: 'مكان المشروع', run: async () => { R.sel = null; renderAtt(); R.gCur = 1; cam.position.set(C0.x, sz * 3 + 250, C0.z + sz * 0.6 + 60); ctl.target.set(C0.x, 0, C0.z);
             R.tcard = { a: R.title, b: (R.place && set.place ? '📍 ' + R.place + ' · ' : '') + 'الخريطة: ' + (GV.baseName ? GV.baseName() : ''), t: performance.now() }; await fly(new T.Vector3(C0.x, sz * 1.1 + 60, C0.z + sz * 0.9 + 30), new T.Vector3(C0.x, 0, C0.z), 6000); R.tcard = null; } },
         { t: 'الشبكات الموجودة', run: async () => { for (const d of nets) { R.cap = '● ' + depthLine(d); await (nets.indexOf(d) === 0 ? orbit(new T.Vector3(C0.x, 0, C0.z), sz * 0.85 + 20, sz * 0.5 + 12, Math.PI * 0.5, Math.PI * 0.5 + 0.9 / nets.length, 4200) : orbit(new T.Vector3(C0.x, 0, C0.z), sz * 0.85 + 20, sz * 0.5 + 12, Math.PI * 0.5 + 0.9 * nets.indexOf(d) / nets.length, Math.PI * 0.5 + 0.9 * (nets.indexOf(d) + 1) / nets.length, 4200)); } } },
         { t: 'تحت الأرض — القطاع', run: async () => { groundTo(0.12, 2000); R.cap = 'تحت الأرض: الخط الأصفر هو القطاع — شوف لوحة القطاع على الجنب: كل شبكة على عمقها ومين فوق مين'; if (!P0) return; const a = P0.pts[0], b = P0.pts[P0.pts.length - 1]; const dir = b.clone().sub(a); dir.y = 0; dir.normalize(); const side = new T.Vector3(-dir.z, 0, dir.x);
@@ -15894,6 +15896,8 @@ three/build/three.module.js:
       if (set.flow) { B.fl.forEach((o, i) => { if (!R.paused || !R.tour) o.s += dt * (/power|light|tele/.test(o.P.d) ? 6 : o.P.v != null ? Math.max(0.4, Math.min(4, o.P.v)) * 1.3 : 1.6); const p = B.at(o.P, o.s); fArr.array[i * 3] = p.x; fArr.array[i * 3 + 1] = p.y; fArr.array[i * 3 + 2] = p.z; }); fArr.needsUpdate = true; }
       B.clashes.forEach((k, i) => { const ph = (time * 0.8 + i * 0.37) % 1; const sc1 = 0.6 + ph * 2.4; k.ring.scale.set(sc1, sc1, sc1); k.ring.material.opacity = 0.95 * (1 - ph); });
       B.frame.material.opacity = 0.5 + 0.25 * Math.sin(time * 1.5);
+      { const dd = cam.position.distanceTo(ctl.target); const nr = Math.min(5, Math.max(0.05, dd / 3000)); if (Math.abs(nr - cam.near) / cam.near > 0.2) { cam.near = nr; cam.far = Math.max(20000, sz * 30); cam.updateProjectionMatrix(); } }
+      { const below = cam.position.y < -0.2; setG(below ? Math.min(R.gCur, 0.28) : R.gCur); if (below) { if (!B.S.fog) B.S.fog = new T.Fog(0x2a1c10, 25, 260); } else if (B.S.fog) B.S.fog = null; }
       bloom.enabled = set.bloom; comp.render();
       if (fr % 2 === 0 || R.rec) { const s2 = Math.min(2, window.devicePixelRatio || 1) * 0.9; drawMap(mx, mapCv.width, mapCv.height, s2, F); drawSection(sx, secCv.width, secCv.height, sec0, s2); }
       hud(ox, ov.width, ov.height, now, false);
