@@ -3,6 +3,7 @@
    has added its own tiles, so new tools land in the right section automatically. */
 (function () {
   'use strict';
+  window.GV_APPV = 'v58';
   const GV = window.GV; const { $, el } = GV;
   const CATS = [
     { id: 'flow', ic: '🚀', t: 'مسارات الشغل الكاملة', d: 'من أول الملف لحد التسليم خطوة بخطوة', m: ['من الكاد لـ GIS', 'فحص وتسليم داتا GIS'] },
@@ -89,7 +90,7 @@
       { t: 'مزامنة', b: [['☁️', 'حفظ ومزامنة', 'حفظ ومزامنة', 1]] },
       { t: 'الموقع', b: [['👷', 'الموقع والفريق', 'الموقع والفريق', 1]] } ] }
   ];
-  const rb = el('div', 'rb'); rb.id = 'ribbon'; const rbT = el('div', 'rb-tabs'); const rbB = el('div', 'rb-body'); const brand = el('div', 'rb-brand'); brand.innerHTML = '<span class="rb-logo">◈</span><b>GIS Viewer</b>'; rbT.appendChild(brand); rb.append(rbT, rbB);
+  const rb = el('div', 'rb'); rb.id = 'ribbon'; const rbT = el('div', 'rb-tabs'); const rbB = el('div', 'rb-body'); const brand = el('div', 'rb-brand'); brand.innerHTML = '<span class="rb-logo">◈</span><b>GIS Viewer</b><small class="rb-ver">' + window.GV_APPV + '</small>'; rbT.appendChild(brand); rb.append(rbT, rbB);
   let cur = +(GV.store.get('gv_rbTab') || 0), mini = GV.store.get('gv_rbMini') === '1';
   const panes = RB.map((tab, i) => { const b = el('button', 'rb-tab', tab.t); b.onclick = () => { if (cur === i && !mini) { } cur = i; GV.store.set('gv_rbTab', i); mini = false; GV.store.set('gv_rbMini', '0'); paint(); }; b.ondblclick = () => { mini = !mini; GV.store.set('gv_rbMini', mini ? '1' : '0'); paint(); }; rbT.appendChild(b);
     const pane = el('div', 'rb-pane'); tab.g.forEach(g => { const G = el('div', 'rb-g'); const row = el('div', 'rb-gb'); g.b.forEach(([ic, t, x, big]) => { if (typeof x !== 'function' && x[0] !== '#' && !tileBy(x) && x !== '[data-open]') return; const bt = el('button', 'rb-b' + (big ? ' big' : '')); bt.innerHTML = '<span>' + ic + '</span><small>' + t + '</small>'; bt.title = t; bt.onclick = x === '[data-open]' ? () => $('#fileInput').click() : act(x); row.appendChild(bt); }); if (row.children.length) { G.append(row, el('div', 'rb-gt', g.t)); pane.appendChild(G); } }); rbB.appendChild(pane); return { b, pane }; });
@@ -162,7 +163,7 @@
     '@media (min-width:900px){.rb{display:block;position:fixed;top:0;left:0;right:0;z-index:950;background:linear-gradient(180deg,#0c1d26,#0a171e);border-bottom:1px solid #1f3640;box-shadow:0 4px 18px rgba(0,0,0,.35);color:#e3eef0;direction:rtl}',
     ' .rb-tabs{display:flex;align-items:stretch;gap:2px;padding:0 10px;height:38px}.rb-brand{display:flex;align-items:center;gap:8px;padding-inline-end:14px;margin-inline-end:6px;border-inline-end:1px solid #1f3640;font-size:15px}.rb-logo{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:linear-gradient(135deg,#0e7c86,#2bb3be);color:#fff;font-size:15px}',
     ' .rb-tab{padding:0 14px;color:#9ab4bb;font-size:13.5px;border-radius:8px 8px 0 0;margin-top:4px;position:relative}.rb-tab:hover{color:#fff;background:rgba(255,255,255,.04)}.rb-tab.on{color:#fff;background:#13262f;font-weight:700}.rb-tab.on::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:3px;background:#2bb3be}',
-    ' .rb-sp{flex:1}.rb-search{align-self:center;width:200px;padding:6px 12px;border-radius:18px;border:1px solid #22414b;background:#0d2028;color:#e3eef0;font:inherit;font-size:13px}.rb-min{width:34px;color:#9ab4bb;font-size:16px}',
+    ' .rb-ver{font-size:10.5px;color:#6f8d95;margin-inline-start:4px;padding:1px 6px;border:1px solid #22414b;border-radius:8px}.rb-sp{flex:1}.rb-search{align-self:center;width:200px;padding:6px 12px;border-radius:18px;border:1px solid #22414b;background:#0d2028;color:#e3eef0;font:inherit;font-size:13px}.rb-min{width:34px;color:#9ab4bb;font-size:16px}',
     ' .rb-body{background:#13262f;border-top:1px solid #1f3640}.rb-pane{display:flex;align-items:stretch;padding:6px 8px 0;height:86px;overflow-x:auto}',
     ' .rb-g{display:flex;flex-direction:column;padding:0 6px;border-inline-start:1px solid #22414b}.rb-g:first-child{border:0}.rb-gb{display:flex;gap:2px;flex:1;align-items:stretch}.rb-gt{text-align:center;font-size:11px;color:#6f8d95;padding:2px 0 4px}',
     ' .rb-b{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:64px;max-width:96px;padding:4px 6px;border-radius:8px;color:#dbe9ec}.rb-b span{font-size:20px;line-height:1}.rb-b small{font-size:11.5px;line-height:1.2;text-align:center}.rb-b.big span{font-size:26px}.rb-b:hover{background:rgba(43,179,190,.16)}.rb-b:active{background:rgba(43,179,190,.3)}',

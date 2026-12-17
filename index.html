@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v57";
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v58";
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").then(r=>{window.GV_SWR=r}).catch(()=>{});
 const gvApply=v=>{const go=()=>location.replace(location.pathname+"?u="+v);Promise.all([window.caches?caches.keys().then(k=>Promise.all(k.map(x=>caches.delete(x)))):0,window.GV_SWR?GV_SWR.update().catch(()=>{}):0]).then(go,go)};
 const gvBar=v=>{if(document.getElementById("gvUpd")||!document.body)return;const b=document.createElement("div");b.id="gvUpd";b.textContent="🔄 فيه تحديث جديد للبرنامج — دوس هنا عشان يتحدّث";b.style.cssText="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:#1565c0;color:#fff;padding:12px 18px;border-radius:24px;font:600 15px system-ui;box-shadow:0 4px 16px #0006;cursor:pointer;direction:rtl;max-width:92vw;text-align:center";b.onclick=()=>{b.textContent="⏳ بيتحدّث...";gvApply(v)};document.body.appendChild(b)};
@@ -10781,9 +10781,11 @@ lerc/LercDecode.js:
   const DISC = { water: '💧 مياه', sewer: '🟤 صرف صحي', storm: '🌧 سيول وأمطار', irrig: '🌱 ري', power: '⚡ كهرباء', light: '💡 إنارة', tele: '📞 اتصالات', gas: '🔥 غاز', land: '🌳 لاندسكيب', kerb: '▭ بلدورة / رصيف', bld: '🏠 مباني / قطع', road: '🛣 طرق', other: '• أخرى' };
   const NETS = ['water', 'sewer', 'storm', 'irrig', 'power', 'light', 'tele', 'gas'];
   const STAGE = { design: 'تصميم', shop: 'شوب دروينج', asbuilt: 'منفذ (As-built)' };
+  // GIS template prefixes (W_MAINLINE, WW_MANHOLE, E_CABLE, SW_…) decide first, so a name never falls into another network by accident
+  const discStrong = n => { const b = String(n || '').split(/[\\/]/).pop().trim(); if (/^(ww|ss|swr)[_\-\s]/i.test(b)) return 'sewer'; if (/^(sw|sd|storm)[_\-\s]/i.test(b)) return 'storm'; if (/^(w|wtr|wat|wm)[_\-\s]/i.test(b)) return 'water'; if (/^(e|el|elec|lv|mv)[_\-\s]/i.test(b)) return 'power'; if (/^(t|tel|stc)[_\-\s]/i.test(b)) return 'tele'; if (/^(irr|ri|tse)[_\-\s]/i.test(b)) return 'irrig'; return null; };
   const discOf = n => { n = String(n || '');
     // GIS template prefixes first (W_MAINLINE, WW_MANHOLE, E_CABLE, SW_…) so a name never falls into another network by accident
-    { const b = n.split(/[\\/]/).pop(); if (/^(ww|ss|swr)[_\-\s]/i.test(b)) return 'sewer'; if (/^(sw|sd|storm)[_\-\s]/i.test(b)) return 'storm'; if (/^(w|wtr|wat|wm)[_\-\s]/i.test(b)) return 'water'; if (/^(e|el|elec|lv|mv)[_\-\s]/i.test(b)) return 'power'; if (/^(t|tel|stc)[_\-\s]/i.test(b)) return 'tele'; if (/^(irr|ri|tse)[_\-\s]/i.test(b)) return 'irrig'; }
+    { const st = discStrong(n); if (st) return st; }
     if (/kerb|curb|بلدور|رصيف|sidewalk|edge.?of|road.?edge/i.test(n)) return 'kerb';
     if (/landscap|planting|تشجير|لاند|green.?area|softscape|grass|tree/i.test(n)) return 'land';
     if (/build|plot|parcel|\blot\b|مبنى|مباني|قطع|عقار|villa|فيلا|fence|سور|house/i.test(n)) return 'bld';
@@ -10850,7 +10852,7 @@ lerc/LercDecode.js:
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; M.forEach(({ l }) => l.features.forEach(f => { const g = wg(f); if (!g) return; const w = c => { if (typeof c[0] === 'number') { x0 = Math.min(x0, c[0]); x1 = Math.max(x1, c[0]); y0 = Math.min(y0, c[1]); y1 = Math.max(y1, c[1]); } else c.forEach(w); }; w(g.coordinates); }));
     O = [(x0 + x1) / 2, (y0 + y1) / 2]; O[2] = Math.cos(O[1] * Math.PI / 180) * 111320;
     const LN = [], PT = [], ZN = [], KB = [];
-    M.forEach(({ l }) => { const d = l.disc || discOf(l.name), role = l.prole || 'auto', st = l.stage || 'design';
+    M.forEach(({ l }) => { const d = discStrong(l.name) || l.disc || discOf(l.name), role = l.prole || 'auto', st = l.stage || 'design';
       l.features.forEach(f => { const g = wg(f); if (!g) return;
         if ((d === 'land' || d === 'bld' || d === 'road') && role !== 'skip') { ringsOf(g).forEach(r => ZN.push({ l, f, d, r: r.map(toM) })); if (d === 'land' || d === 'road') { /* edges of open landscape/road lines are kerbs too */ } if (!ringsOf(g).length && /Line/.test(g.type) && d !== 'bld') linesOf(g).forEach(c => KB.push({ l, f, d, c: c.map(toM) })); return; }
         if (d === 'kerb') { linesOf(g).forEach(c => KB.push({ l, f, d, c: c.map(toM) })); ringsOf(g).forEach(r => KB.push({ l, f, d, c: r.map(toM) })); return; }
@@ -10981,7 +10983,7 @@ lerc/LercDecode.js:
       const gst = el('select'); opt(gst, '', 'المرحلة: زي ما هي'); Object.keys(STAGE).forEach(k => opt(gst, k, STAGE[k])); gst.onclick = e => e.stopPropagation(); gst.onchange = () => { if (!gst.value) return; bk.xs.forEach(x => { x.l.stage = gst.value; x.st.value = gst.value; }); dirty(); };
       const cn = el('small', 'muted'); bk.cb = gcb; bk.cn = cn; sm.append(gcb, el('b', null, bk.name), cn, gds, gst); det.appendChild(sm);
       bk.xs.forEach(x => { const { l, s } = x; const r = el('div', 'clash-row'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = l.proj === pid; const idx = allCb.length; allCb.push(x); x.cb = cb;
-        const ds = el('select'); Object.keys(DISC).forEach(k => opt(ds, k, DISC[k])); ds.value = l.disc || discOf(l.name + ' ' + s.name); x.ds = ds;
+        const ds = el('select'); Object.keys(DISC).forEach(k => opt(ds, k, DISC[k])); ds.value = discStrong(l.name) || l.disc || discOf(l.name + ' ' + s.name); x.ds = ds;
         const st = el('select'); Object.keys(STAGE).forEach(k => opt(st, k, STAGE[k])); st.value = l.stage || (/shop|شوب/i.test(s.name) ? 'shop' : /as.?built|منفذ|asbuilt/i.test(s.name) ? 'asbuilt' : 'design'); x.st = st;
         // Shift = everything between the last click and this one gets the same state
         cb.onclick = e => { if (e.shiftKey && lastIdx != null) { const [i0, i1] = [Math.min(lastIdx, idx), Math.max(lastIdx, idx)]; for (let i = i0; i <= i1; i++) { allCb[i].cb.checked = cb.checked; setL(allCb[i], cb.checked, allCb[i].ds.value, allCb[i].st.value); } } else setL(x, cb.checked, ds.value, st.value); lastIdx = idx; dirty(); };
@@ -11055,7 +11057,7 @@ lerc/LercDecode.js:
   { const t = [...document.querySelectorAll('#toolsSheet .tool b')].find(b => b.textContent === 'إضافة سيرفيس'); if (t) { const bt = el('button', 'tool'); bt.innerHTML = '<span>🏗</span><b>المشروع وفحص التعارضات</b><small>كل الشبكات واللوحات · تقاطعات · مسافات · بلدورة · لاندسكيب</small>'; bt.onclick = render; t.parentNode.parentNode.insertBefore(bt, t.parentNode); } }
   const css = document.createElement('style'); css.textContent = '.clash-row{display:grid;grid-template-columns:auto 1fr 130px 120px;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}.clash-row select{min-width:0}.clash-list{max-height:420px;overflow:auto}.clash-it{padding:8px 10px;border-radius:10px;margin:4px 0;background:var(--bg);cursor:pointer;display:flex;flex-direction:column;gap:2px;border-inline-start:4px solid #999}.clash-it.err{border-color:#e53935}.clash-it.warn{border-color:#fb8c00}.clash-it.info{border-color:#43a047}#clashSheet.min .sh-body{display:none}.clash-grp{border:1px solid var(--line);border-radius:10px;margin:6px 0;padding:0 8px}.clash-grp>summary{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 0;cursor:pointer}.clash-grp>summary b{flex:1}.clash-grp>summary select{max-width:130px}.clash-cfg input.chg{outline:2px solid #fb8c00}.clash-note{display:flex;flex-direction:column;gap:4px;padding:6px 8px;margin:4px 0;border-radius:8px;background:var(--bg)}';
   document.head.appendChild(css);
-  GV.discOf = discOf; GV.DISC = DISC; GV.clashType = typeOf;
+  GV.discOf = discOf; GV.discStrong = discStrong; GV.DISC = DISC; GV.clashType = typeOf;
 })();
 
 </script>
@@ -15456,6 +15458,7 @@ three/build/three.module.js:
   const pickS = (p, re) => { const k = Object.keys(p || {}).find(x => re.test(x)); return k ? p[k] : null; };
   const RE = { si: /^(start_?pipe_?elevation|startpipeelevation|us_?(pipe_?)?il|us_?inv(ert)?(_?level)?|start_?inv(ert)?(_?level)?|start_?il|upstream_?invert)$/i, ei: /^(end_?pipe_?elevation|endpipeelevation|ds_?(pipe_?)?il|ds_?inv(ert)?(_?level)?|end_?inv(ert)?(_?level)?|end_?il|downstream_?invert)$/i, sg: /^(start_?pipe_?ground_?elevation|startpipegroundelevation|us_?gl|start_?gl|us_?ground(_?level)?)$/i, eg: /^(end_?pipe_?ground_?elevation|endpipegroundelevation|ds_?gl|end_?gl|ds_?ground(_?level)?)$/i, dia: /^(diameter|dia|nominal_?dia(meter)?|size|pipe_?size|قطر)$/i, gl: /^(ground_?elevation|groundelevation|ground_?level|cover_?level|gl|rim(_?level)?|rim_?elevation)$/i, il: /^(elevation|invert_?level|invert|il|inv|invert_?elevation|bottom_?elevation)$/i, depth: /^(depth|عمق|burial_?depth|laying_?depth)$/i, id: /^(facilityid|facility_?id|asset_?id|name|label|tag|id)$/i, mat: /^(material|mat|pipe_?material|خامة)$/i };
   const discOf = n => (GV.discOf ? GV.discOf(n) : 'other');
+  const discL = l => (GV.discStrong && GV.discStrong(l.name)) || l.disc || discOf(l.name);
   const ease = k => k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
   let R = null;
   const gapTxt = g => g >= 0 ? 'فاصل رأسي ' + g.toFixed(2) + ' م' : 'متداخلين ' + (-g).toFixed(2) + ' م';
@@ -15497,7 +15500,7 @@ three/build/three.module.js:
   function build(layers, opt) {
     const T = window.THREE; const S = new T.Scene(); S.background = skyTex(T);
     S.add(new T.HemisphereLight(0xdbeafe, 0x2a1d10, 1.4)); const dl = new T.DirectionalLight(0xffffff, 1.6); dl.position.set(60, 140, 40); S.add(dl); const dl2 = new T.DirectionalLight(0x88ccff, 0.6); dl2.position.set(-60, -40, -80); S.add(dl2);
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; const nets = layers.filter(l => !/^(land|kerb|bld|road)$/.test(l.disc || discOf(l.name)));
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; const nets = layers.filter(l => !/^(land|kerb|bld|road)$/.test(discL(l)));
     (nets.length ? nets : layers).forEach(l => l.features.forEach(f => { const g = f.wgs && f.wgs.geometry; if (!g) return; const w = c => { if (typeof c[0] === 'number') { x0 = Math.min(x0, c[0]); x1 = Math.max(x1, c[0]); y0 = Math.min(y0, c[1]); y1 = Math.max(y1, c[1]); } else c.forEach(w); }; w(g.coordinates); }));
     if (!isFinite(x0)) return null;
     const O = [(x0 + x1) / 2, (y0 + y1) / 2], kx = Math.cos(O[1] * Math.PI / 180) * 111320;
@@ -15510,8 +15513,8 @@ three/build/three.module.js:
     const pickables = [], byDisc = {}; const add = (d, o) => { (byDisc[d] = byDisc[d] || []).push(o); S.add(o); };
     const mat = (d, extra) => new T.MeshStandardMaterial(Object.assign({ color: COL[d] || COL.other, roughness: 0.45, metalness: 0.2, emissive: COL[d] || COL.other, emissiveIntensity: d === 'water' ? 0.35 : 0.22 }, extra || {}));
     const cyl = new T.CylinderGeometry(1, 1, 1, 18, 1, true), sph = new T.SphereGeometry(1, 14, 10), box = new T.BoxGeometry(1, 1, 1), up = new T.Vector3(0, 1, 0);
-    const segs = [], structs = {}, paths = []; let minY = 0;
-    layers.forEach(l => { const d = l.disc || discOf(l.name); if (/^(land|kerb|bld|road)$/.test(d)) return;
+    const segs = [], structs = {}, paths = [], conns = []; let minY = 0;
+    layers.forEach(l => { const d = discL(l); if (/^(land|kerb|bld|road)$/.test(d)) return;
       l.features.forEach(f => { const g = f.wgs && f.wgs.geometry; if (!g) return; const p = f.properties || {};
         if (/LineString/.test(g.type)) { const parts = g.type === 'LineString' ? [g.coordinates] : g.coordinates; const dia = pick(p, RE.dia); const r0 = Math.max(0.025, (dia ? (dia > 20 ? dia / 1000 : dia) : DIA0[d] || 0.1) / 2); const r = r0 * ex;
           let si = pick(p, RE.si), ei = pick(p, RE.ei), sg = pick(p, RE.sg), eg = pick(p, RE.eg); const dep = pick(p, RE.depth); const okL = v => v != null && datum != null && v > datum - 25 && v < datum + 10; if (!okL(si) || !okL(ei)) { si = null; ei = null; } if (!okL(sg)) sg = null; if (!okL(eg)) eg = null;
@@ -15542,16 +15545,20 @@ three/build/three.module.js:
           if (src) { const dist = new Map([[src.k, 0]]); const qq = [src.k]; while (qq.length) { const k = qq.shift(); (adj.get(k) || []).forEach(P => { const a = key(P.pts[0]), b = key(P.pts[P.pts.length - 1]); const o = a === k ? b : a; if (!dist.has(o)) { dist.set(o, dist.get(k) + 1); qq.push(o); } }); }
             WM.forEach(P => { const a = dist.get(key(P.pts[0])), b = dist.get(key(P.pts[P.pts.length - 1])); if (a != null && b != null && b < a) rev(P); P.dirSrc = 'تقديري: من نقطة التغذية (طرف أكبر خط) لبرا'; }); } } }
       const mains = paths.filter(P => !isLat(P)); const G = new Map(); const cell = 5; mains.forEach(P => { for (let i = 1; i < P.pts.length; i++) { const a = P.pts[i - 1], b = P.pts[i]; for (let x = Math.floor(Math.min(a.x, b.x) / cell); x <= Math.floor(Math.max(a.x, b.x) / cell); x++) for (let z = Math.floor(Math.min(a.z, b.z) / cell); z <= Math.floor(Math.max(a.z, b.z) / cell); z++) { const k = x + ',' + z; if (!G.has(k)) G.set(k, []); G.get(k).push([P, a, b]); } } });
+      const nearMain = (q, d) => { let best = { d: Infinity, P: null, p: null }; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) (G.get((Math.floor(q.x / cell) + i) + ',' + (Math.floor(q.z / cell) + j)) || []).forEach(([P, a, b]) => { if (P.d !== d) return; const dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz; const t = L2 ? Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.z - a.z) * dz) / L2)) : 0; const dd = Math.hypot(q.x - a.x - t * dx, q.z - a.z - t * dz); if (dd < best.d) best = { d: dd, P, p: a.clone().lerp(b, t) }; }); return best; };
       const dMain = (q, d) => { let best = Infinity; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) (G.get((Math.floor(q.x / cell) + i) + ',' + (Math.floor(q.z / cell) + j)) || []).forEach(([P, a, b]) => { if (P.d !== d) return; const dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz; const t = L2 ? Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.z - a.z) * dz) / L2)) : 0; best = Math.min(best, Math.hypot(q.x - a.x - t * dx, q.z - a.z - t * dz)); }); return best; };
       paths.filter(isLat).forEach(P => { P.lat = true; if ((P.d === 'sewer' || P.d === 'storm') && P.si != null && P.ei != null) { P.dirSrc = 'من مناسيب القاع'; return; } const d0 = dMain(P.pts[0], P.d), d1 = dMain(P.pts[P.pts.length - 1], P.d); if (!isFinite(d0) && !isFinite(d1)) return;
-        const mainFirst = d0 <= d1; const want = P.d === 'water' ? mainFirst : !mainFirst; if (!want) rev(P); P.dirSrc = P.d === 'water' ? 'من الخط الرئيسي للبيت' : 'من البيت للخط الرئيسي'; }); }
+        const mainFirst = d0 <= d1; const want = P.d === 'water' ? mainFirst : !mainFirst; if (!want) rev(P); P.dirSrc = P.d === 'water' ? 'من الخط الرئيسي للبيت' : 'من البيت للخط الرئيسي'; });
+      // connection points: where each house connection meets its main, and where 3+ main lines meet
+      paths.filter(P => P.lat).forEach(P => { const e = P.d === 'water' ? P.pts[0] : P.pts[P.pts.length - 1]; const m = nearMain(e, P.d); if (m.d > 2) return; m.P.nConn = (m.P.nConn || 0) + 1; conns.push({ p: e.clone(), kind: 'lat', d: P.d, P, M: m.P }); });
+      const deg = new Map(); mains.forEach(P => [P.pts[0], P.pts[P.pts.length - 1]].forEach(q => { const k = key(q); const o = deg.get(k) || { n: 0, p: q, d: P.d, L: [] }; o.n++; o.L.push(P); deg.set(k, o); })); deg.forEach(o => { if (o.n >= 3) conns.push({ p: o.p.clone(), kind: 'tee', d: o.d, L: o.L }); }); }
     // pipes: instanced cylinders + joint spheres, grouped by network
     const m4 = new T.Matrix4(), q = new T.Quaternion(), v = new T.Vector3(), sc = new T.Vector3();
-    const bySeg = {}; segs.forEach(s => { const k = s.d + (s.est ? '|e' : ''); (bySeg[k] = bySeg[k] || []).push(s); });
-    Object.keys(bySeg).forEach(k => { const d = k.split('|')[0], est = /\|e$/.test(k); const A = bySeg[k]; const M = mat(d, est ? { emissiveIntensity: 0.08, roughness: 0.9 } : {}); if (est) M.color.multiplyScalar(0.55); const im = new T.InstancedMesh(cyl, M, A.length);
+    const bySeg = {}; segs.forEach(s => { const k = s.d + (s.path.lat ? '|l' : '|m') + (s.est ? '|e' : ''); (bySeg[k] = bySeg[k] || []).push(s); });
+    Object.keys(bySeg).forEach(k => { const [d, lm] = k.split('|'), est = /\|e$/.test(k), lat = lm === 'l'; const A = bySeg[k]; const M = mat(d, est ? { emissiveIntensity: 0.08, roughness: 0.9 } : {}); if (est) M.color.multiplyScalar(0.55); if (lat) { M.color.lerp(new T.Color(0xffffff), 0.4); M.emissive.copy(M.color); } const gk = lat ? d + '_lat' : d; const im = new T.InstancedMesh(cyl, M, A.length);
       A.forEach((s, i) => { v.subVectors(s.b, s.a); const len = v.length() || 0.001; q.setFromUnitVectors(up, v.clone().normalize()); sc.set(s.r, len, s.r); m4.compose(s.a.clone().add(s.b).multiplyScalar(0.5), q, sc); im.setMatrixAt(i, m4); });
-      im.userData = { kind: 'pipe', items: A }; add(d, im); pickables.push(im);
-      const J = new T.InstancedMesh(sph, M, A.length); A.forEach((s, i) => { m4.compose(s.b, q.identity(), sc.set(s.r, s.r, s.r)); J.setMatrixAt(i, m4); }); add(d, J); });
+      im.userData = { kind: 'pipe', items: A }; add(gk, im); pickables.push(im);
+      const J = new T.InstancedMesh(sph, M, A.length); A.forEach((s, i) => { m4.compose(s.b, q.identity(), sc.set(s.r, s.r, s.r)); J.setMatrixAt(i, m4); }); add(gk, J); });
     Object.keys(structs).forEach(k => { const [d, t] = k.split('|'); const A = structs[k]; const geo = t === 'panel' ? box : new T.CylinderGeometry(1, 1, 1, 18); const M = mat(d); if (t === 'hydrant') { M.color.set(0xff1744); M.emissive.set(0xff1744); } if (t === 'manhole') { M.color.set(0x9ca3af); M.emissive.set(0x9ca3af); M.emissiveIntensity = 0.08; M.roughness = 0.95; M.metalness = 0; }
       const im = new T.InstancedMesh(geo, M, A.length); A.forEach((s, i) => { const h = Math.max(0.2, s.y1 - s.y0); m4.compose(new T.Vector3(s.x, s.y0 + h / 2, s.z), q.identity(), new T.Vector3(t === 'panel' ? 0.9 : s.w, h, t === 'panel' ? 0.4 : s.w)); im.setMatrixAt(i, m4); });
       im.userData = { kind: 'struct', items: A }; add(d, im); pickables.push(im); });
@@ -15574,7 +15581,7 @@ three/build/three.module.js:
     const llOf = (X, Z) => [X / kx + O[0], -Z / 110540 + O[1]];
     const B0 = {}; const sat = (async () => { const mx = Math.max(bw, bd) * 0.3 + 40, a = llOf(ex0 - mx, ez1 + mx), b = llOf(ex1 + mx, ez0 - mx); const tp = opt.tpls; const m = await mosaic([a[0], a[1], b[0], b[1]], 144, tp); if (m) fitPlane(ground, m); B0.mos = m; const H = span * 2.5, c = llOf(-H, H), d2 = llOf(H, -H); const m2 = await mosaic([c[0], c[1], d2[0], d2[1]], 36, tp.slice(0, 1)); if (m2) fitPlane(outer, m2); return m; })();
     // context on the ground: kerbs, landscape, buildings
-    layers.forEach(l => { const d = l.disc || discOf(l.name); if (!/^(land|kerb|bld|road)$/.test(d)) return;
+    layers.forEach(l => { const d = discL(l); if (!/^(land|kerb|bld|road)$/.test(d)) return;
       l.features.forEach(f => { const g = f.wgs && f.wgs.geometry; if (!g) return; const rings = g.type === 'Polygon' ? [g.coordinates[0]] : g.type === 'MultiPolygon' ? g.coordinates.map(p => p[0]) : g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
         rings.forEach(r => { if (r.length < 2) return; const pts = r.map(c => { const xz = XZ(c); return new T.Vector3(xz[0], groundAt(c[0], c[1]) + 0.06, xz[1]); });
           if (d === 'bld' && /Polygon/.test(g.type)) { const sh = new T.Shape(pts.map(p => new T.Vector2(p.x, -p.z))); const eg = new T.ExtrudeGeometry(sh, { depth: 4, bevelEnabled: false }); eg.rotateX(-Math.PI / 2); const m = new T.Mesh(eg, new T.MeshStandardMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.35 })); m.position.y = pts[0].y; add(d, m); }
@@ -15582,10 +15589,12 @@ three/build/three.module.js:
           else { const ln = new T.Line(new T.BufferGeometry().setFromPoints(pts), new T.LineBasicMaterial({ color: COL[d] || 0xffffff })); ln.renderOrder = 7; add(d, ln); } }); }); });
     // map overlay: every line as a crisp screen-space line on top of the ground (readable from far, like the 2D map)
     const X = window.THREE_X; const ovl = [];
-    if (X && X.LineSegments2) { const byD = {}; segs.forEach(sg => { const k = sg.d + (/lateral|service|hc|connection|وصل/i.test(sg.path.l.name) ? '|lat' : ''); (byD[k] = byD[k] || []).push(sg); });
+    if (X && X.LineSegments2) { const byD = {}; segs.forEach(sg => { const k = sg.d + (sg.path.lat ? '|lat' : ''); (byD[k] = byD[k] || []).push(sg); });
       Object.keys(byD).forEach(k => { const d = k.split('|')[0], lat = /\|lat$/.test(k); const pos = []; byD[k].forEach(sg => pos.push(sg.a.x, sg.ga + 0.15, sg.a.z, sg.b.x, sg.gb + 0.15, sg.b.z)); const g = new X.LineSegmentsGeometry(); g.setPositions(pos);
-        const m = new X.LineMaterial({ color: COL[d] || 0xffffff, linewidth: lat ? 1.6 : 3.2, transparent: true, opacity: 1, depthTest: false, depthWrite: false }); const o = new X.LineSegments2(g, m); o.userData.d = d; o.renderOrder = 20; o.frustumCulled = false; S.add(o); ovl.push(o); (byDisc[d] = byDisc[d] || []).push(o); });
+        const m = new X.LineMaterial({ color: lat ? new T.Color(COL[d] || 0xffffff).lerp(new T.Color(0xffffff), 0.45) : (COL[d] || 0xffffff), linewidth: lat ? 1.6 : 3.2, transparent: true, opacity: 1, depthTest: false, depthWrite: false }); const o = new X.LineSegments2(g, m); o.userData.d = lat ? d + '_lat' : d; o.renderOrder = 20; o.frustumCulled = false; S.add(o); ovl.push(o); (byDisc[o.userData.d] = byDisc[o.userData.d] || []).push(o); });
       const mh = Object.values(structs).flat().filter(x => x.t === 'manhole'); if (mh.length) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(mh.flatMap(x => [x.x, x.y1 + 0.2, x.z]), 3)); const o = new T.Points(g, new T.PointsMaterial({ color: 0xe5e7eb, size: 5, sizeAttenuation: false, depthTest: false, transparent: true })); o.renderOrder = 21; S.add(o); ovl.push(o); } }
+    if (conns.length) { const sg = new T.SphereGeometry(1, 12, 8); const cm = new T.MeshStandardMaterial({ color: 0xfde047, emissive: 0xfde047, emissiveIntensity: 0.6 }); const im = new T.InstancedMesh(sg, cm, conns.length); conns.forEach((c, i) => { const r = c.kind === 'tee' ? 0.32 : 0.2; m4.compose(c.p, q.identity(), new T.Vector3(r, r, r)); im.setMatrixAt(i, m4); }); im.userData = { kind: 'conn', items: conns }; S.add(im); pickables.push(im); (byDisc.conn = byDisc.conn || []).push(im);
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(conns.flatMap(c => [c.p.x, 0.4, c.p.z]), 3)); const o = new T.Points(g, new T.PointsMaterial({ color: 0xfde047, size: 7, sizeAttenuation: false, depthTest: false, transparent: true })); o.renderOrder = 24; o.userData.d = 'conn'; S.add(o); ovl.push(o); }
     // flow particles
     const fl = []; let budget = 6000; paths.slice().sort((a, b) => b.L - a.L).forEach(P => { if (P.L < 1 || budget <= 0) return; const n = Math.min(60, Math.max(2, Math.round(P.L / (/power|light|tele/.test(P.d) ? 3 : 4)))); for (let i = 0; i < n && budget > 0; i++, budget--) fl.push({ P, s: P.L * i / n }); });
     const fGeo = new T.BufferGeometry(); const fPos = new Float32Array(fl.length * 3), fCol = new Float32Array(fl.length * 3); const tc = new T.Color();
@@ -15615,7 +15624,7 @@ three/build/three.module.js:
         crossings.push({ p: new T.Vector3(A.a.x + t * d1x, (yA + yB) / 2, A.a.z + t * d1z), top, bot, gap: (top.y - top.s.path.r0) - (bot.y + bot.s.path.r0), gy: gA, est: A.est || Bq.est }); } }); }
     // stats for the dashboard
     const lenBy = {}; paths.forEach(P => { lenBy[P.d] = (lenBy[P.d] || 0) + P.L; });
-    return { ovl, B0, crossings, structs: Object.values(structs).flat(), S, ground, outer, soil, frame, fg, flow, fl, at, pickables, paths, segs, byDisc, clashes, span, datum, O, kx, XZ, llOf, sat, lenBy, box: { x0: ex0, x1: ex1, z0: ez0, z1: ez1, depth: depthB, c: bc }, counts: { segs: segs.length, structs: Object.values(structs).reduce((a, b) => a + b.length, 0), err: CL.filter(r => r.sev === 'err').length, warn: CL.filter(r => r.sev === 'warn').length } };
+    return { conns, ovl, B0, crossings, structs: Object.values(structs).flat(), S, ground, outer, soil, frame, fg, flow, fl, at, pickables, paths, segs, byDisc, clashes, span, datum, O, kx, XZ, llOf, sat, lenBy, box: { x0: ex0, x1: ex1, z0: ez0, z1: ez1, depth: depthB, c: bc }, counts: { segs: segs.length, structs: Object.values(structs).reduce((a, b) => a + b.length, 0), err: CL.filter(r => r.sev === 'err').length, warn: CL.filter(r => r.sev === 'warn').length } };
   }
 
   /* ---------- the viewer: 3D scene + 2D map on the open basemap + live cross-section + attributes, like Pro / Civil 3D ---------- */
@@ -15674,7 +15683,10 @@ three/build/three.module.js:
     /* ----- top toolbar (Pro-like) ----- */
     const grp = (t) => { const g = el('div', 'v3-g'); const i = el('div', 'v3-gi'); g.append(i, el('small', null, t)); top.appendChild(g); return i; };
     const tb = (g, ic, t, fn, tip) => { const b = el('button', 'v3b'); b.innerHTML = '<span>' + ic + '</span><small>' + t + '</small>'; b.title = tip || t; b.onclick = fn; g.appendChild(b); return b; };
-    const gNav = grp('التنقل'), gView = grp('العرض'), gAn = grp('التحليل'), gOut = grp('الفيديو');
+    const gNav = grp('التنقل'), gNet = grp('الشبكات (اضغط عشان تخفي/تظهر)'), gView = grp('العرض'), gAn = grp('التحليل'), gOut = grp('الفيديو');
+    const NM = d => d === 'conn' ? 'نقاط الربط' : /_lat$/.test(d) ? 'توصيلات ' + (AR[d.replace('_lat', '')] || '') : (AR[d] || ({ land: 'لاندسكيب', kerb: 'بلدورة', bld: 'مباني', road: 'طرق' })[d] || d);
+    const NI = d => d === 'conn' ? '🔗' : /_lat$/.test(d) ? '🏠' : ({ water: '💧', sewer: '🟤', storm: '🌧', irrig: '🌱', power: '⚡', light: '💡', tele: '📡', gas: '🔥', land: '🌳', kerb: '▭', bld: '🏢', road: '🛣' })[d] || '▪';
+    Object.keys(B.byDisc).sort((a, b) => (a === 'conn') - (b === 'conn')).forEach(d => { const b = tb(gNet, NI(d), NM(d), () => { const on = b.classList.contains('off'); b.classList.toggle('off', !on); B.byDisc[d].forEach(o => o.visible = on); R.hidden = R.hidden || {}; R.hidden[d] = !on; }, 'اخفي/اظهر ' + NM(d)); b.style.setProperty('--nc', d === 'conn' ? '#fde047' : hex(COL[d.replace('_lat', '')] || 0xffffff)); b.classList.add('net'); });
     tb(gNav, '🛰️', 'من فوق', () => { pauseTour(); groundTo(set.ground); flyRT(HOME.pos, HOME.tgt); }, 'منظر من فوق على الخريطة');
     tb(gNav, '⛏️', 'تحت الأرض', () => { pauseTour(); groundTo(0.15); flyRT(new T.Vector3(C0.x + sz * 0.35, -B.box.depth * 0.35, C0.z + sz * 0.45), new T.Vector3(C0.x, -B.box.depth * 0.55, C0.z)); });
     tb(gNav, '⏮', 'المنهول اللي قبله', () => { pauseTour(); jumpNode(-1); }, 'روح للمنهول/النقطة اللي ورا (B)');
@@ -15689,7 +15701,7 @@ three/build/three.module.js:
     tb(gAn, '📋', 'الملخص', () => { R.sel = null; renderAtt(); });
     const rb = tb(gOut, '⏺', 'سجّل', () => R.rec ? stopRec() : startRec(), 'سجّل اللي على الشاشة فيديو');
     tb(gOut, '❔', 'إزاي؟', () => { help.style.display = ''; });
-    tb(gOut, '✕', 'اقفل', close);
+    tb(gOut, '✕', 'اقفل', close); { const v = el('small', 'v3-ver', window.GV_APPV || ''); top.appendChild(v); }
     /* ----- player ----- */
     // the main line of the hydraulic run as one continuous path (start → end, in the flow direction)
     // the main line from the levels themselves: lowest outlet, then upstream along the line that drains the most network
@@ -15753,6 +15765,7 @@ three/build/three.module.js:
       const it = ud.items[hit.instanceId]; if (!it) return;
       if (R.pickWalk && ud.kind === 'pipe') { R.pickWalk = false; startWalk(it.path); return; }
       if (ud.kind === 'pipe') { selPath(it.path, hit.point); return; }
+      if (ud.kind === 'conn') { const c = it; R.sel = { kind: 'conn', c, p: c.p.clone() }; renderAtt(); return; }
       R.sel = { kind: 'struct', it, p: hit.point.clone() }; renderAtt(); });
     function selPath(P, pt) { R.sel = { kind: 'pipe', P, p: (pt || P.pts[Math.floor(P.pts.length / 2)]).clone() }; renderAtt(); }
 
@@ -15769,10 +15782,11 @@ three/build/three.module.js:
         if (P.si != null) h += tr('منسوب القاع', P.si.toFixed(2) + ' ← ' + P.ei.toFixed(2));
         if (P.S != null) h += tr('الميل', (P.S * 100).toFixed(2) + ' %' + (P.S < 0.003 ? ' <b class="bad">ضعيف</b>' : '')) + tr('السرعة (مانينج، مليانة)', P.v.toFixed(2) + ' م/ث ' + (P.v < 0.6 ? '<b class="bad">أقل من 0.6 — ترسيب</b>' : P.v > 3 ? '<b class="bad">أكتر من 3</b>' : '✓')) + tr('السعة وهي مليانة', (P.Q * 1000).toFixed(1) + ' لتر/ث');
         if (P.hyd) { const H = P.hyd; h += tr('💧 من التحليل الهيدروليكي', H.qd != null ? 'تصرف تصميمي ' + H.qd.toFixed(2) + ' ل/ث · d/D ' + (H.dD != null ? H.dD.toFixed(2) : 'مليان') + ' · سرعة ' + (H.v != null ? H.v.toFixed(2) : '—') + ' م/ث' : 'تصرف ' + Math.abs(H.Qls || 0).toFixed(2) + ' ل/ث · سرعة ' + (H.v != null ? H.v.toFixed(2) : '—') + ' م/ث'); }
-        h += tr('مصدر العمق', P.src, P.est ? 'est' : ''); if (P.dirSrc) h += tr('اتجاه السريان', P.dirSrc);
+        h += tr('مصدر العمق', P.src, P.est ? 'est' : ''); if (P.dirSrc) h += tr('اتجاه السريان', P.dirSrc); if (P.nConn) h += tr('🔗 توصيلات منزلية عليه', P.nConn + ' توصيلة');
         const xs = B.crossings.filter(c => c.top.s.path === P || c.bot.s.path === P);
         if (xs.length) { h += '</table><b class="v3h">✚ بيقاطع (' + xs.length + ')</b><table class="v3t">'; xs.slice(0, 20).forEach((c, i) => { const other = c.top.s.path === P ? c.bot.s.path : c.top.s.path, above = c.top.s.path === P; h += tr('<i class="v3dot" style="background:' + hex(COL[other.d]) + '"></i>' + (AR[other.d] || '') + ' ' + esc(other.id || other.l.name), (above ? '⬆ فوقه' : '⬇ تحته') + ' بفاصل <b' + (c.gap < 0.3 ? ' class="bad"' : '') + '>' + gapTxt2(c.gap) + '</b> <button class="chip sm" data-x="' + B.crossings.indexOf(c) + '">روح</button>'); }); }
         h += '</table><b class="v3h">كل البيانات</b><table class="v3t">'; Object.keys(p).filter(k => p[k] != null && p[k] !== '' && !/^(shape|globalid)/i.test(k)).forEach(k => { h += tr(esc(k), esc(p[k])); }); h += '</table>'; }
+      else if (S0.kind === 'conn') { const c = S0.c; h = '<div class="v3-ph" style="border-color:#fde047"><b>🔗 ' + (c.kind === 'lat' ? 'نقطة ربط توصيلة منزلية' : 'نقطة تفرع (' + c.L.length + ' خطوط)') + '</b><small>' + (AR[c.d] || '') + '</small></div><table class="v3t">' + (c.kind === 'lat' ? tr('التوصيلة', esc(c.P.id || c.P.l.name) + (c.P.dia ? ' · Ø' + c.P.dia : '')) + tr('على الخط', esc(c.M.id || c.M.l.name) + (c.M.dia ? ' · Ø' + c.M.dia : '')) + tr('اتجاه السريان', c.d === 'water' ? 'من الخط للبيت' : 'من البيت للخط') : c.L.map(P => tr('خط', esc(P.id || P.l.name) + (P.dia ? ' · Ø' + P.dia : ''))).join('')) + tr('العمق', Math.max(0, -c.p.y).toFixed(2) + ' م') + '</table>'; }
       else if (S0.kind === 'struct') { const it = S0.it, p = it.f.properties || {}; h = '<div class="v3-ph" style="border-color:' + hex(COL[it.d] || 0xffffff) + '"><b>' + esc(it.l.name) + '</b><small>' + (AR[it.d] || '') + '</small></div><table class="v3t">' + tr('العمق', Math.max(0, -it.y0).toFixed(2) + ' م'); Object.keys(p).filter(k => p[k] != null && p[k] !== '').forEach(k => { h += tr(esc(k), esc(p[k])); }); h += '</table>'; }
       else if (S0.kind === 'clash') { const c = S0.c; h = '<div class="v3-ph" style="border-color:' + hex(c.col) + '"><b>' + (c.r.sev === 'err' ? '⛔ تعارض' : '⚠️ تنبيه') + ' ' + (B.clashes.indexOf(c) + 1) + ' من ' + B.clashes.length + '</b><small>' + (TAG[c.r.code] || '') + '</small></div><p>' + esc(c.r.msg) + '</p><table class="v3t">' + tr('العنصر الأول', esc(c.r.a)) + (c.r.b ? tr('العنصر التاني', esc(c.r.b)) : '') + (c.gap != null ? tr('الفاصل في العرض', gapTxt2(c.gap)) : '') + '</table>'; c.two.forEach(o => { h += '<button class="chip" data-p="' + B.paths.indexOf(o.s.path) + '">' + (AR[o.s.d] || '') + ' ' + esc(o.s.path.id || o.s.path.l.name) + ' — بياناته</button> '; }); }
       else if (S0.kind === 'cross') { const c = S0.c; h = '<div class="v3-ph"><b>✚ تقاطع ' + (B.crossings.indexOf(c) + 1) + ' من ' + B.crossings.length + '</b><small>' + (c.est ? 'فيه عمق تقديري' : 'من مناسيب الداتا') + '</small></div><table class="v3t">' + tr('⬆ فوق', '<i class="v3dot" style="background:' + hex(COL[c.top.s.d]) + '"></i>' + (AR[c.top.s.d] || '') + ' ' + esc(c.top.s.path.id || c.top.s.path.l.name) + '<br><small>عمق القاع ' + (c.gy - (c.top.y - c.top.s.path.r0)).toFixed(2) + ' م</small>') + tr('⬇ تحت', '<i class="v3dot" style="background:' + hex(COL[c.bot.s.d]) + '"></i>' + (AR[c.bot.s.d] || '') + ' ' + esc(c.bot.s.path.id || c.bot.s.path.l.name) + '<br><small>عمق القاع ' + (c.gy - (c.bot.y - c.bot.s.path.r0)).toFixed(2) + ' م</small>') + tr('الفاصل الرأسي الصافي', '<b' + (c.gap < 0.3 ? ' class="bad"' : '') + '>' + gapTxt2(c.gap) + '</b>') + '</table>' + [c.top, c.bot].map(o => '<button class="chip" data-p="' + B.paths.indexOf(o.s.path) + '">' + (AR[o.s.d] || '') + ' — بياناته</button>').join(' '); }
@@ -15912,7 +15926,7 @@ three/build/three.module.js:
     function hud(c, w, h, now, rec) { if (!rec) c.clearRect(0, 0, w, h); const s = Math.max(0.6, Math.min(w, h * 16 / 9) / 1280); c.direction = 'rtl'; c.textBaseline = 'middle'; const time = (now - R.t0) / 1000;
       // depth tags on the pipes the section cuts (the same ones as the section panel)
       if (set.labels && !R.tcard) { const used = []; sec0.items.slice(0, 8).forEach(o => { const pp = proj(o.p); if (!pp) return; const X0 = pp[0] * w, Y0 = pp[1] * h; if (X0 < 0 || X0 > w || Y0 < 0 || Y0 > h) return; const inv = o.gy - (o.cy - o.P.r0);
-        const t = (AR[o.P.d] || '') + (o.P.id ? ' ' + o.P.id : '') + ' · عمق ' + inv.toFixed(2) + ' م' + (o.P.est ? ' (تقديري)' : ''); c.font = Fn(s, 13, true); const tw = c.measureText(t).width + 18 * s; let ly = Y0 - 40 * s; if (R.moving) { if (used.length >= 3) return; } else { while (used.some(u => Math.abs(u[0] - X0) < (u[2] + tw) / 2 && Math.abs(u[1] - ly) < 26 * s)) ly -= 28 * s; } used.push([X0, ly, tw]);
+        const t = (o.P.lat ? '🏠 توصيلة ' : '') + (AR[o.P.d] || '') + (o.P.id ? ' ' + o.P.id : '') + ' · عمق ' + inv.toFixed(2) + ' م' + (o.P.est ? ' (تقديري)' : ''); c.font = Fn(s, 13, true); const tw = c.measureText(t).width + 18 * s; let ly = Y0 - 40 * s; if (R.moving) { if (used.length >= 3) return; } else { while (used.some(u => Math.abs(u[0] - X0) < (u[2] + tw) / 2 && Math.abs(u[1] - ly) < 26 * s)) ly -= 28 * s; } used.push([X0, ly, tw]);
         const col = hex(COL[o.P.d]); c.strokeStyle = col; c.lineWidth = 1.4 * s; c.beginPath(); c.moveTo(X0, Y0); c.lineTo(X0, ly + 11 * s); c.stroke(); c.fillStyle = col; c.beginPath(); c.arc(X0, Y0, 4 * s, 0, 7); c.fill(); c.fillStyle = 'rgba(6,18,29,.85)'; rr(c, X0 - tw / 2, ly - 12 * s, tw, 24 * s, 8 * s); c.fill(); c.strokeStyle = col; c.stroke(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(t, X0, ly); }); }
       // start / end of the network
       if (R.pins && !R.tcard) R.pins.forEach(pn => { const top = new T.Vector3(pn.p.x, Math.max(pn.gy, pn.p.y) + 0.5, pn.p.z); const pp = proj(top), pb = proj(pn.p); if (!pp) return; const X0 = pp[0] * w, Y0 = pp[1] * h; if (X0 < -50 || X0 > w + 50 || Y0 < -50 || Y0 > h + 50) return; c.font = Fn(s, 15, true); const tw = c.measureText(pn.t).width + 24 * s; const ly = Y0 - 56 * s;
@@ -15952,7 +15966,7 @@ three/build/three.module.js:
       if (!R.paused && !R.rt) { R.vt += dt * 1000; const as = R.anims.slice(); as.forEach(a => { const k = Math.min(1, (R.vt - a.t0) / a.ms); a.fn(k); if (k >= 1) { R.anims.splice(R.anims.indexOf(a), 1); a.res(); } }); }
       let F;
       if (R.walk && R.walk.P.segs) { const sg = R.walk.P.segs.find(x => R.walk.s <= x.s1) || R.walk.P.segs[R.walk.P.segs.length - 1]; const H = sg.P.hyd; const k = R.walk.P.segs.indexOf(sg) + 1; const dep = sg.P.gys[0] - (sg.P.pts[0].y - sg.P.r0);
-        R.cap = '➡️ خط ' + k + ' من ' + R.walk.P.segs.length + ' · ' + (sg.P.id || '') + (sg.P.dia ? ' · Ø' + sg.P.dia : '') + (H ? (H.qd != null ? ' · تصرف ' + H.qd.toFixed(1) + ' ل/ث · d/D ' + (H.dD != null ? H.dD.toFixed(2) : 'مليان') : ' · تصرف ' + Math.abs(H.Qls || 0).toFixed(1) + ' ل/ث') + ' · ' + (H.v != null ? H.v.toFixed(2) : '—') + ' م/ث' + (H.st === 'err' ? ' ⛔' : H.st === 'warn' ? ' ⚠️' : ' ✅') : '') + ' · عمق القاع ' + dep.toFixed(1) + ' م'; if (R.sel == null || R.sel.P !== sg.P) { R.sel = { kind: 'pipe', P: sg.P, p: sg.pts[0].clone() }; renderAtt(); } }
+        R.cap = '➡️ خط ' + k + ' من ' + R.walk.P.segs.length + ' · ' + (sg.P.id || '') + (sg.P.dia ? ' · Ø' + sg.P.dia : '') + (H ? (H.qd != null ? ' · تصرف ' + H.qd.toFixed(1) + ' ل/ث · d/D ' + (H.dD != null ? H.dD.toFixed(2) : 'مليان') : ' · تصرف ' + Math.abs(H.Qls || 0).toFixed(1) + ' ل/ث') + ' · ' + (H.v != null ? H.v.toFixed(2) : '—') + ' م/ث' + (H.st === 'err' ? ' ⛔' : H.st === 'warn' ? ' ⚠️' : ' ✅') : '') + ' · عمق القاع ' + dep.toFixed(1) + ' م' + (sg.P.nConn ? ' · 🔗 ' + sg.P.nConn + ' توصيلة منزلية' : ''); if (R.sel == null || R.sel.P !== sg.P) { R.sel = { kind: 'pipe', P: sg.P, p: sg.pts[0].clone() }; renderAtt(); } }
       if (R.walk) { const W = R.walk, P = W.P; if (!R.paused) W.s = Math.min(P.L3, W.s + dt * (W.speed || +R.spI.value)); const p = B.at(P, Math.min(W.s, P.L3 - 0.01)), q2 = B.at(P, Math.min(P.L3 - 0.001, W.s + 0.5)); const dir = q2.clone().sub(p); dir.y = 0; if (dir.lengthSq() < 1e-6) dir.set(1, 0, 0); dir.normalize(); const side = new T.Vector3(-dir.z, 0, dir.x);
         if (!R.paused) { const eye = p.clone().addScaledVector(side, 1.4 + P.r).add(new T.Vector3(0, 0.5 + P.r, 0)).addScaledVector(dir, -2.6); cam.position.lerp(eye, 0.12); const look = B.at(P, Math.min(P.L3 - 0.001, W.s + 6)); ctl.target.lerp(look, 0.12); cam.lookAt(ctl.target); } else ctl.update(); F = p; }
       else { if (ctl.enabled) ctl.update(); else cam.lookAt(ctl.target); F = ctl.target; }
@@ -15998,6 +16012,7 @@ three/build/three.module.js:
     '.v3-top{grid-area:top;display:flex;gap:2px;padding:4px 8px;background:#0a1a27;border-bottom:1px solid #1d3a4d;overflow-x:auto}',
     '.v3-g{display:flex;flex-direction:column;align-items:center;padding:0 6px;border-inline-start:1px solid #1d3a4d}.v3-g:first-child{border:0}.v3-gi{display:flex;gap:2px}.v3-g>small{font-size:10px;color:#5f8296;margin-top:1px}',
     '.v3b{display:flex;flex-direction:column;align-items:center;gap:0;min-width:54px;padding:4px 4px 2px;border:0;border-radius:8px;background:transparent;color:#e2e8f0;cursor:pointer}.v3b span{font-size:19px;line-height:1.15}.v3b small{font-size:11px;white-space:nowrap}.v3b:hover{background:rgba(103,232,249,.13)}.v3b.on{background:rgba(34,211,238,.22);box-shadow:inset 0 -2px 0 #22d3ee}.v3b:disabled{opacity:.35}.v3b.rec{background:#b91c1c;animation:recb 1s infinite}@keyframes recb{50%{opacity:.65}}',
+    '.v3-ver{align-self:center;margin-inline-start:auto;color:#5f8296;font-size:11px}.v3b.net{box-shadow:inset 0 -3px 0 var(--nc)}.v3b.net.off{opacity:.35;box-shadow:none;text-decoration:line-through}',
     '.v3-main{grid-area:main;position:relative;min-height:0;overflow:hidden}.v3d-cv,.v3d-ov{position:absolute;inset:0;width:100%;height:100%}.v3d-ov{pointer-events:none}',
     '.v3-side{grid-area:side;display:flex;flex-direction:column;gap:6px;padding:6px;background:#081723;border-inline-start:1px solid #1d3a4d;min-height:0;overflow:auto}',
     '.v3-pane{background:#0b1f2e;border:1px solid #1d3a4d;border-radius:10px;overflow:hidden;flex:none}.v3-ph{display:flex;flex-direction:column;padding:6px 10px;border-bottom:1px solid #1d3a4d;border-inline-start:3px solid #22d3ee}.v3-ph b{font-size:13px}.v3-ph small{font-size:11px;color:#7aa0b4}',
@@ -16287,6 +16302,7 @@ three/build/three.module.js:
    has added its own tiles, so new tools land in the right section automatically. */
 (function () {
   'use strict';
+  window.GV_APPV = 'v58';
   const GV = window.GV; const { $, el } = GV;
   const CATS = [
     { id: 'flow', ic: '🚀', t: 'مسارات الشغل الكاملة', d: 'من أول الملف لحد التسليم خطوة بخطوة', m: ['من الكاد لـ GIS', 'فحص وتسليم داتا GIS'] },
@@ -16373,7 +16389,7 @@ three/build/three.module.js:
       { t: 'مزامنة', b: [['☁️', 'حفظ ومزامنة', 'حفظ ومزامنة', 1]] },
       { t: 'الموقع', b: [['👷', 'الموقع والفريق', 'الموقع والفريق', 1]] } ] }
   ];
-  const rb = el('div', 'rb'); rb.id = 'ribbon'; const rbT = el('div', 'rb-tabs'); const rbB = el('div', 'rb-body'); const brand = el('div', 'rb-brand'); brand.innerHTML = '<span class="rb-logo">◈</span><b>GIS Viewer</b>'; rbT.appendChild(brand); rb.append(rbT, rbB);
+  const rb = el('div', 'rb'); rb.id = 'ribbon'; const rbT = el('div', 'rb-tabs'); const rbB = el('div', 'rb-body'); const brand = el('div', 'rb-brand'); brand.innerHTML = '<span class="rb-logo">◈</span><b>GIS Viewer</b><small class="rb-ver">' + window.GV_APPV + '</small>'; rbT.appendChild(brand); rb.append(rbT, rbB);
   let cur = +(GV.store.get('gv_rbTab') || 0), mini = GV.store.get('gv_rbMini') === '1';
   const panes = RB.map((tab, i) => { const b = el('button', 'rb-tab', tab.t); b.onclick = () => { if (cur === i && !mini) { } cur = i; GV.store.set('gv_rbTab', i); mini = false; GV.store.set('gv_rbMini', '0'); paint(); }; b.ondblclick = () => { mini = !mini; GV.store.set('gv_rbMini', mini ? '1' : '0'); paint(); }; rbT.appendChild(b);
     const pane = el('div', 'rb-pane'); tab.g.forEach(g => { const G = el('div', 'rb-g'); const row = el('div', 'rb-gb'); g.b.forEach(([ic, t, x, big]) => { if (typeof x !== 'function' && x[0] !== '#' && !tileBy(x) && x !== '[data-open]') return; const bt = el('button', 'rb-b' + (big ? ' big' : '')); bt.innerHTML = '<span>' + ic + '</span><small>' + t + '</small>'; bt.title = t; bt.onclick = x === '[data-open]' ? () => $('#fileInput').click() : act(x); row.appendChild(bt); }); if (row.children.length) { G.append(row, el('div', 'rb-gt', g.t)); pane.appendChild(G); } }); rbB.appendChild(pane); return { b, pane }; });
@@ -16446,7 +16462,7 @@ three/build/three.module.js:
     '@media (min-width:900px){.rb{display:block;position:fixed;top:0;left:0;right:0;z-index:950;background:linear-gradient(180deg,#0c1d26,#0a171e);border-bottom:1px solid #1f3640;box-shadow:0 4px 18px rgba(0,0,0,.35);color:#e3eef0;direction:rtl}',
     ' .rb-tabs{display:flex;align-items:stretch;gap:2px;padding:0 10px;height:38px}.rb-brand{display:flex;align-items:center;gap:8px;padding-inline-end:14px;margin-inline-end:6px;border-inline-end:1px solid #1f3640;font-size:15px}.rb-logo{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:linear-gradient(135deg,#0e7c86,#2bb3be);color:#fff;font-size:15px}',
     ' .rb-tab{padding:0 14px;color:#9ab4bb;font-size:13.5px;border-radius:8px 8px 0 0;margin-top:4px;position:relative}.rb-tab:hover{color:#fff;background:rgba(255,255,255,.04)}.rb-tab.on{color:#fff;background:#13262f;font-weight:700}.rb-tab.on::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:3px;background:#2bb3be}',
-    ' .rb-sp{flex:1}.rb-search{align-self:center;width:200px;padding:6px 12px;border-radius:18px;border:1px solid #22414b;background:#0d2028;color:#e3eef0;font:inherit;font-size:13px}.rb-min{width:34px;color:#9ab4bb;font-size:16px}',
+    ' .rb-ver{font-size:10.5px;color:#6f8d95;margin-inline-start:4px;padding:1px 6px;border:1px solid #22414b;border-radius:8px}.rb-sp{flex:1}.rb-search{align-self:center;width:200px;padding:6px 12px;border-radius:18px;border:1px solid #22414b;background:#0d2028;color:#e3eef0;font:inherit;font-size:13px}.rb-min{width:34px;color:#9ab4bb;font-size:16px}',
     ' .rb-body{background:#13262f;border-top:1px solid #1f3640}.rb-pane{display:flex;align-items:stretch;padding:6px 8px 0;height:86px;overflow-x:auto}',
     ' .rb-g{display:flex;flex-direction:column;padding:0 6px;border-inline-start:1px solid #22414b}.rb-g:first-child{border:0}.rb-gb{display:flex;gap:2px;flex:1;align-items:stretch}.rb-gt{text-align:center;font-size:11px;color:#6f8d95;padding:2px 0 4px}',
     ' .rb-b{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:64px;max-width:96px;padding:4px 6px;border-radius:8px;color:#dbe9ec}.rb-b span{font-size:20px;line-height:1}.rb-b small{font-size:11.5px;line-height:1.2;text-align:center}.rb-b.big span{font-size:26px}.rb-b:hover{background:rgba(43,179,190,.16)}.rb-b:active{background:rgba(43,179,190,.3)}',

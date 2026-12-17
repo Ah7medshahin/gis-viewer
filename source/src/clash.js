@@ -11,9 +11,11 @@
   const DISC = { water: '💧 مياه', sewer: '🟤 صرف صحي', storm: '🌧 سيول وأمطار', irrig: '🌱 ري', power: '⚡ كهرباء', light: '💡 إنارة', tele: '📞 اتصالات', gas: '🔥 غاز', land: '🌳 لاندسكيب', kerb: '▭ بلدورة / رصيف', bld: '🏠 مباني / قطع', road: '🛣 طرق', other: '• أخرى' };
   const NETS = ['water', 'sewer', 'storm', 'irrig', 'power', 'light', 'tele', 'gas'];
   const STAGE = { design: 'تصميم', shop: 'شوب دروينج', asbuilt: 'منفذ (As-built)' };
+  // GIS template prefixes (W_MAINLINE, WW_MANHOLE, E_CABLE, SW_…) decide first, so a name never falls into another network by accident
+  const discStrong = n => { const b = String(n || '').split(/[\\/]/).pop().trim(); if (/^(ww|ss|swr)[_\-\s]/i.test(b)) return 'sewer'; if (/^(sw|sd|storm)[_\-\s]/i.test(b)) return 'storm'; if (/^(w|wtr|wat|wm)[_\-\s]/i.test(b)) return 'water'; if (/^(e|el|elec|lv|mv)[_\-\s]/i.test(b)) return 'power'; if (/^(t|tel|stc)[_\-\s]/i.test(b)) return 'tele'; if (/^(irr|ri|tse)[_\-\s]/i.test(b)) return 'irrig'; return null; };
   const discOf = n => { n = String(n || '');
     // GIS template prefixes first (W_MAINLINE, WW_MANHOLE, E_CABLE, SW_…) so a name never falls into another network by accident
-    { const b = n.split(/[\\/]/).pop(); if (/^(ww|ss|swr)[_\-\s]/i.test(b)) return 'sewer'; if (/^(sw|sd|storm)[_\-\s]/i.test(b)) return 'storm'; if (/^(w|wtr|wat|wm)[_\-\s]/i.test(b)) return 'water'; if (/^(e|el|elec|lv|mv)[_\-\s]/i.test(b)) return 'power'; if (/^(t|tel|stc)[_\-\s]/i.test(b)) return 'tele'; if (/^(irr|ri|tse)[_\-\s]/i.test(b)) return 'irrig'; }
+    { const st = discStrong(n); if (st) return st; }
     if (/kerb|curb|بلدور|رصيف|sidewalk|edge.?of|road.?edge/i.test(n)) return 'kerb';
     if (/landscap|planting|تشجير|لاند|green.?area|softscape|grass|tree/i.test(n)) return 'land';
     if (/build|plot|parcel|\blot\b|مبنى|مباني|قطع|عقار|villa|فيلا|fence|سور|house/i.test(n)) return 'bld';
@@ -80,7 +82,7 @@
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; M.forEach(({ l }) => l.features.forEach(f => { const g = wg(f); if (!g) return; const w = c => { if (typeof c[0] === 'number') { x0 = Math.min(x0, c[0]); x1 = Math.max(x1, c[0]); y0 = Math.min(y0, c[1]); y1 = Math.max(y1, c[1]); } else c.forEach(w); }; w(g.coordinates); }));
     O = [(x0 + x1) / 2, (y0 + y1) / 2]; O[2] = Math.cos(O[1] * Math.PI / 180) * 111320;
     const LN = [], PT = [], ZN = [], KB = [];
-    M.forEach(({ l }) => { const d = l.disc || discOf(l.name), role = l.prole || 'auto', st = l.stage || 'design';
+    M.forEach(({ l }) => { const d = discStrong(l.name) || l.disc || discOf(l.name), role = l.prole || 'auto', st = l.stage || 'design';
       l.features.forEach(f => { const g = wg(f); if (!g) return;
         if ((d === 'land' || d === 'bld' || d === 'road') && role !== 'skip') { ringsOf(g).forEach(r => ZN.push({ l, f, d, r: r.map(toM) })); if (d === 'land' || d === 'road') { /* edges of open landscape/road lines are kerbs too */ } if (!ringsOf(g).length && /Line/.test(g.type) && d !== 'bld') linesOf(g).forEach(c => KB.push({ l, f, d, c: c.map(toM) })); return; }
         if (d === 'kerb') { linesOf(g).forEach(c => KB.push({ l, f, d, c: c.map(toM) })); ringsOf(g).forEach(r => KB.push({ l, f, d, c: r.map(toM) })); return; }
@@ -211,7 +213,7 @@
       const gst = el('select'); opt(gst, '', 'المرحلة: زي ما هي'); Object.keys(STAGE).forEach(k => opt(gst, k, STAGE[k])); gst.onclick = e => e.stopPropagation(); gst.onchange = () => { if (!gst.value) return; bk.xs.forEach(x => { x.l.stage = gst.value; x.st.value = gst.value; }); dirty(); };
       const cn = el('small', 'muted'); bk.cb = gcb; bk.cn = cn; sm.append(gcb, el('b', null, bk.name), cn, gds, gst); det.appendChild(sm);
       bk.xs.forEach(x => { const { l, s } = x; const r = el('div', 'clash-row'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = l.proj === pid; const idx = allCb.length; allCb.push(x); x.cb = cb;
-        const ds = el('select'); Object.keys(DISC).forEach(k => opt(ds, k, DISC[k])); ds.value = l.disc || discOf(l.name + ' ' + s.name); x.ds = ds;
+        const ds = el('select'); Object.keys(DISC).forEach(k => opt(ds, k, DISC[k])); ds.value = discStrong(l.name) || l.disc || discOf(l.name + ' ' + s.name); x.ds = ds;
         const st = el('select'); Object.keys(STAGE).forEach(k => opt(st, k, STAGE[k])); st.value = l.stage || (/shop|شوب/i.test(s.name) ? 'shop' : /as.?built|منفذ|asbuilt/i.test(s.name) ? 'asbuilt' : 'design'); x.st = st;
         // Shift = everything between the last click and this one gets the same state
         cb.onclick = e => { if (e.shiftKey && lastIdx != null) { const [i0, i1] = [Math.min(lastIdx, idx), Math.max(lastIdx, idx)]; for (let i = i0; i <= i1; i++) { allCb[i].cb.checked = cb.checked; setL(allCb[i], cb.checked, allCb[i].ds.value, allCb[i].st.value); } } else setL(x, cb.checked, ds.value, st.value); lastIdx = idx; dirty(); };
@@ -285,5 +287,5 @@
   { const t = [...document.querySelectorAll('#toolsSheet .tool b')].find(b => b.textContent === 'إضافة سيرفيس'); if (t) { const bt = el('button', 'tool'); bt.innerHTML = '<span>🏗</span><b>المشروع وفحص التعارضات</b><small>كل الشبكات واللوحات · تقاطعات · مسافات · بلدورة · لاندسكيب</small>'; bt.onclick = render; t.parentNode.parentNode.insertBefore(bt, t.parentNode); } }
   const css = document.createElement('style'); css.textContent = '.clash-row{display:grid;grid-template-columns:auto 1fr 130px 120px;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}.clash-row select{min-width:0}.clash-list{max-height:420px;overflow:auto}.clash-it{padding:8px 10px;border-radius:10px;margin:4px 0;background:var(--bg);cursor:pointer;display:flex;flex-direction:column;gap:2px;border-inline-start:4px solid #999}.clash-it.err{border-color:#e53935}.clash-it.warn{border-color:#fb8c00}.clash-it.info{border-color:#43a047}#clashSheet.min .sh-body{display:none}.clash-grp{border:1px solid var(--line);border-radius:10px;margin:6px 0;padding:0 8px}.clash-grp>summary{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 0;cursor:pointer}.clash-grp>summary b{flex:1}.clash-grp>summary select{max-width:130px}.clash-cfg input.chg{outline:2px solid #fb8c00}.clash-note{display:flex;flex-direction:column;gap:4px;padding:6px 8px;margin:4px 0;border-radius:8px;background:var(--bg)}';
   document.head.appendChild(css);
-  GV.discOf = discOf; GV.DISC = DISC; GV.clashType = typeOf;
+  GV.discOf = discOf; GV.discStrong = discStrong; GV.DISC = DISC; GV.clashType = typeOf;
 })();
