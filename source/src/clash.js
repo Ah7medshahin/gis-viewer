@@ -12,6 +12,8 @@
   const NETS = ['water', 'sewer', 'storm', 'irrig', 'power', 'light', 'tele', 'gas'];
   const STAGE = { design: 'تصميم', shop: 'شوب دروينج', asbuilt: 'منفذ (As-built)' };
   const discOf = n => { n = String(n || '');
+    // GIS template prefixes first (W_MAINLINE, WW_MANHOLE, E_CABLE, SW_…) so a name never falls into another network by accident
+    { const b = n.split(/[\\/]/).pop(); if (/^(ww|ss|swr)[_\-\s]/i.test(b)) return 'sewer'; if (/^(sw|sd|storm)[_\-\s]/i.test(b)) return 'storm'; if (/^(w|wtr|wat|wm)[_\-\s]/i.test(b)) return 'water'; if (/^(e|el|elec|lv|mv)[_\-\s]/i.test(b)) return 'power'; if (/^(t|tel|stc)[_\-\s]/i.test(b)) return 'tele'; if (/^(irr|ri|tse)[_\-\s]/i.test(b)) return 'irrig'; }
     if (/kerb|curb|بلدور|رصيف|sidewalk|edge.?of|road.?edge/i.test(n)) return 'kerb';
     if (/landscap|planting|تشجير|لاند|green.?area|softscape|grass|tree/i.test(n)) return 'land';
     if (/build|plot|parcel|\blot\b|مبنى|مباني|قطع|عقار|villa|فيلا|fence|سور|house/i.test(n)) return 'bld';
@@ -21,7 +23,7 @@
     if (/light|lt[_-]|إنارة|انارة|pole|عمود/i.test(n)) return 'light';
     if (/tele|comm|fib(er|re)|stc|اتصال|\bict\b|telco|mobily|zain/i.test(n)) return 'tele';
     if (/\bgas\b|غاز/i.test(n)) return 'gas';
-    if (/power|elec|كهرب|\blv\b|\bmv\b|\bhv\b|cable|كيبل|كابل|feeder|pillar|panel|لوحة|substation|rmu|transformer|e[_-]/i.test(n)) return 'power';
+    if (/power|elec|كهرب|\blv\b|\bmv\b|\bhv\b|cable|كيبل|كابل|feeder|pillar|panel|لوحة|substation|rmu|transformer|(^|[^a-z])e[_-]/i.test(n)) return 'power';
     if (/water|watr|wtr|w[_-]|مياه|ميا|valve|محبس|hydrant|حريق|main.?line|lateral|potable/i.test(n)) return 'water';
     if (/road|street|asphalt|اسفلت|أسفلت|carriage|pavement|طريق|شارع/i.test(n)) return 'road';
     return 'other'; };
