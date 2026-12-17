@@ -7,5 +7,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 window.THREE = THREE; window.THREE_Orbit = OrbitControls;
-window.THREE_X = { EffectComposer, RenderPass, UnrealBloomPass, OutputPass, Line2, LineMaterial, LineGeometry };
+window.THREE_X = { EffectComposer, RenderPass, UnrealBloomPass, OutputPass, Line2, LineMaterial, LineGeometry, LineSegments2, LineSegmentsGeometry };

@@ -74,7 +74,7 @@
     layers.forEach(l => { const d = l.disc || discOf(l.name); if (/^(land|kerb|bld|road)$/.test(d)) return;
       l.features.forEach(f => { const g = f.wgs && f.wgs.geometry; if (!g) return; const p = f.properties || {};
         if (/LineString/.test(g.type)) { const parts = g.type === 'LineString' ? [g.coordinates] : g.coordinates; const dia = pick(p, RE.dia); const r0 = Math.max(0.025, (dia ? (dia > 20 ? dia / 1000 : dia) : DIA0[d] || 0.1) / 2); const r = r0 * ex;
-          const si = pick(p, RE.si), ei = pick(p, RE.ei), sg = pick(p, RE.sg), eg = pick(p, RE.eg), dep = pick(p, RE.depth);
+          let si = pick(p, RE.si), ei = pick(p, RE.ei), sg = pick(p, RE.sg), eg = pick(p, RE.eg); const dep = pick(p, RE.depth); const okL = v => v != null && datum != null && v > datum - 25 && v < datum + 10; if (!okL(si) || !okL(ei)) { si = null; ei = null; } if (!okL(sg)) sg = null; if (!okL(eg)) eg = null;
           parts.forEach(c => { if (c.length < 2) return; let L = 0; const cum = [0]; for (let i = 1; i < c.length; i++) { const a = XZ(c[i - 1]), b = XZ(c[i]); L += Math.hypot(b[0] - a[0], b[1] - a[1]); cum.push(L); }
             const est = !(si != null && ei != null && datum != null) && dep == null; const gys = [];
             const pts = c.map((q, i) => { const t = L ? cum[i] / L : 0; const xz = XZ(q); let y; const gl = groundAt(q[0], q[1], sg != null && eg != null ? sg + (eg - sg) * t : null); gys.push(gl);
@@ -87,10 +87,11 @@
             { const hr = GV.hydroOf && GV.hydroOf(f); if (hr && hr.v != null) { path.v = hr.v; path.hyd = hr; } }
             paths.push(path); for (let i = 1; i < pts.length; i++) segs.push({ a: pts[i - 1], b: pts[i], r, d, path, est, ga: gys[i - 1], gb: gys[i] }); }); }
         else if (g.type === 'Point') { if (p.Text != null) return; const xz = XZ(g.coordinates); const t = GV.clashType ? GV.clashType(l, f) : 'struct';
-          const gl0 = pick(p, RE.gl), il = pick(p, RE.il); const gy = groundAt(g.coordinates[0], g.coordinates[1], gl0);
+          const ok = v => v != null && datum != null && v > datum - 25 && v < datum + 10; let gl0 = pick(p, RE.gl), il = pick(p, RE.il); if (!ok(gl0)) gl0 = null; if (!ok(il)) il = null; const dp0 = pick(p, RE.depth); if (il == null && gl0 != null && dp0 != null && dp0 > 0 && dp0 < 15) il = gl0 - dp0; const gy = groundAt(g.coordinates[0], g.coordinates[1], gl0);
+          if (t === 'struct' || t === 'box') { if (il == null) return; const yy = il - datum; minY = Math.min(minY, yy); (structs[d + '|fit'] = structs[d + '|fit'] || []).push({ x: xz[0], z: xz[1], y0: yy, y1: yy + 0.35, w: 0.22, l, f, t: 'fit', d }); return; }
           let bottom = il != null && datum != null ? il - datum : gy - (t === 'manhole' ? (DEPTH[d] || 1.5) + 0.3 : DEPTH[d] || 1), top = gy;
           if (t === 'hydrant') { bottom = gy - 0.3; top = gy + 0.9; } else if (t === 'panel') { bottom = gy; top = gy + 1.4; } else if (t === 'pole') { bottom = gy; top = gy + 8; }
-          const w = t === 'manhole' ? 0.6 * Math.max(1, ex / 2) : t === 'panel' ? 0.5 : t === 'pole' ? 0.12 : 0.28 * Math.max(1, ex / 2);
+          const w = t === 'manhole' ? 0.6 : t === 'panel' ? 0.5 : t === 'pole' ? 0.12 : 0.28 * Math.max(1, ex / 2);
           minY = Math.min(minY, bottom); (structs[d + '|' + t] = structs[d + '|' + t] || []).push({ x: xz[0], z: xz[1], y0: Math.min(bottom, top - 0.2), y1: top, w, l, f, t, d }); } }); });
     // pipes: instanced cylinders + joint spheres, grouped by network
     const m4 = new T.Matrix4(), q = new T.Quaternion(), v = new T.Vector3(), sc = new T.Vector3();
@@ -99,7 +100,7 @@
       A.forEach((s, i) => { v.subVectors(s.b, s.a); const len = v.length() || 0.001; q.setFromUnitVectors(up, v.clone().normalize()); sc.set(s.r, len, s.r); m4.compose(s.a.clone().add(s.b).multiplyScalar(0.5), q, sc); im.setMatrixAt(i, m4); });
       im.userData = { kind: 'pipe', items: A }; add(d, im); pickables.push(im);
       const J = new T.InstancedMesh(sph, M, A.length); A.forEach((s, i) => { m4.compose(s.b, q.identity(), sc.set(s.r, s.r, s.r)); J.setMatrixAt(i, m4); }); add(d, J); });
-    Object.keys(structs).forEach(k => { const [d, t] = k.split('|'); const A = structs[k]; const geo = t === 'panel' ? box : new T.CylinderGeometry(1, 1, 1, 18); const M = mat(d); if (t === 'hydrant') { M.color.set(0xff1744); M.emissive.set(0xff1744); } if (t === 'manhole') { M.color.multiplyScalar(0.7); M.emissiveIntensity = 0.12; }
+    Object.keys(structs).forEach(k => { const [d, t] = k.split('|'); const A = structs[k]; const geo = t === 'panel' ? box : new T.CylinderGeometry(1, 1, 1, 18); const M = mat(d); if (t === 'hydrant') { M.color.set(0xff1744); M.emissive.set(0xff1744); } if (t === 'manhole') { M.color.set(0x9ca3af); M.emissive.set(0x9ca3af); M.emissiveIntensity = 0.08; M.roughness = 0.95; M.metalness = 0; }
       const im = new T.InstancedMesh(geo, M, A.length); A.forEach((s, i) => { const h = Math.max(0.2, s.y1 - s.y0); m4.compose(new T.Vector3(s.x, s.y0 + h / 2, s.z), q.identity(), new T.Vector3(t === 'panel' ? 0.9 : s.w, h, t === 'panel' ? 0.4 : s.w)); im.setMatrixAt(i, m4); });
       im.userData = { kind: 'struct', items: A }; add(d, im); pickables.push(im); });
     // extent of the networks → the soil block
@@ -119,7 +120,7 @@
     const oM = new T.MeshStandardMaterial({ color: 0x55605f, transparent: true, opacity: 0.92, side: T.DoubleSide, depthWrite: false, roughness: 1 }); const outer = new T.Mesh(gG.clone(), oM); outer.scale.set(span * 5, 1, span * 5); outer.position.y = -Math.max(0.3, span / 4000); outer.renderOrder = 4; S.add(outer);
     const fitPlane = (mesh, m) => { const a = XZ([m.bb[0], m.bb[1]]), b = XZ([m.bb[2], m.bb[3]]); mesh.scale.set(b[0] - a[0], 1, a[1] - b[1]); mesh.position.x = (a[0] + b[0]) / 2; mesh.position.z = (a[1] + b[1]) / 2; const t = new T.CanvasTexture(m.cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; mesh.material.map = t; mesh.material.color.set(0xffffff); mesh.material.needsUpdate = true; };
     const llOf = (X, Z) => [X / kx + O[0], -Z / 110540 + O[1]];
-    const B0 = {}; const sat = (async () => { const h = span / 2, a = llOf(-h, h), b = llOf(h, -h); const tp = opt.tpls; const m = await mosaic([a[0], a[1], b[0], b[1]], 64, tp); if (m) fitPlane(ground, m); B0.mos = m; const H = span * 2.5, c = llOf(-H, H), d2 = llOf(H, -H); const m2 = await mosaic([c[0], c[1], d2[0], d2[1]], 36, tp.slice(0, 1)); if (m2) fitPlane(outer, m2); return m; })();
+    const B0 = {}; const sat = (async () => { const mx = Math.max(bw, bd) * 0.3 + 40, a = llOf(ex0 - mx, ez1 + mx), b = llOf(ex1 + mx, ez0 - mx); const tp = opt.tpls; const m = await mosaic([a[0], a[1], b[0], b[1]], 144, tp); if (m) fitPlane(ground, m); B0.mos = m; const H = span * 2.5, c = llOf(-H, H), d2 = llOf(H, -H); const m2 = await mosaic([c[0], c[1], d2[0], d2[1]], 36, tp.slice(0, 1)); if (m2) fitPlane(outer, m2); return m; })();
     // context on the ground: kerbs, landscape, buildings
     layers.forEach(l => { const d = l.disc || discOf(l.name); if (!/^(land|kerb|bld|road)$/.test(d)) return;
       l.features.forEach(f => { const g = f.wgs && f.wgs.geometry; if (!g) return; const rings = g.type === 'Polygon' ? [g.coordinates[0]] : g.type === 'MultiPolygon' ? g.coordinates.map(p => p[0]) : g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
@@ -127,6 +128,12 @@
           if (d === 'bld' && /Polygon/.test(g.type)) { const sh = new T.Shape(pts.map(p => new T.Vector2(p.x, -p.z))); const eg = new T.ExtrudeGeometry(sh, { depth: 4, bevelEnabled: false }); eg.rotateX(-Math.PI / 2); const m = new T.Mesh(eg, new T.MeshStandardMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.35 })); m.position.y = pts[0].y; add(d, m); }
           else if (d === 'land' && /Polygon/.test(g.type)) { const sh = new T.Shape(pts.map(p => new T.Vector2(p.x, -p.z))); const sg = new T.ShapeGeometry(sh); sg.rotateX(-Math.PI / 2); const m = new T.Mesh(sg, new T.MeshBasicMaterial({ color: COL.land, transparent: true, opacity: 0.45, side: T.DoubleSide, depthWrite: false })); m.position.y = pts[0].y + 0.05; m.renderOrder = 6; add(d, m); }
           else { const ln = new T.Line(new T.BufferGeometry().setFromPoints(pts), new T.LineBasicMaterial({ color: COL[d] || 0xffffff })); ln.renderOrder = 7; add(d, ln); } }); }); });
+    // map overlay: every line as a crisp screen-space line on top of the ground (readable from far, like the 2D map)
+    const X = window.THREE_X; const ovl = [];
+    if (X && X.LineSegments2) { const byD = {}; segs.forEach(sg => { const k = sg.d + (/lateral|service|hc|connection|وصل/i.test(sg.path.l.name) ? '|lat' : ''); (byD[k] = byD[k] || []).push(sg); });
+      Object.keys(byD).forEach(k => { const d = k.split('|')[0], lat = /\|lat$/.test(k); const pos = []; byD[k].forEach(sg => pos.push(sg.a.x, sg.ga + 0.15, sg.a.z, sg.b.x, sg.gb + 0.15, sg.b.z)); const g = new X.LineSegmentsGeometry(); g.setPositions(pos);
+        const m = new X.LineMaterial({ color: COL[d] || 0xffffff, linewidth: lat ? 1.6 : 3.2, transparent: true, opacity: 1, depthTest: false, depthWrite: false }); const o = new X.LineSegments2(g, m); o.userData.d = d; o.renderOrder = 20; o.frustumCulled = false; S.add(o); ovl.push(o); (byDisc[d] = byDisc[d] || []).push(o); });
+      const mh = Object.values(structs).flat().filter(x => x.t === 'manhole'); if (mh.length) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(mh.flatMap(x => [x.x, x.y1 + 0.2, x.z]), 3)); const o = new T.Points(g, new T.PointsMaterial({ color: 0xe5e7eb, size: 5, sizeAttenuation: false, depthTest: false, transparent: true })); o.renderOrder = 21; S.add(o); ovl.push(o); } }
     // flow particles
     const fl = []; let budget = 6000; paths.slice().sort((a, b) => b.L - a.L).forEach(P => { if (P.L < 1 || budget <= 0) return; const n = Math.min(60, Math.max(2, Math.round(P.L / (/power|light|tele/.test(P.d) ? 3 : 4)))); for (let i = 0; i < n && budget > 0; i++, budget--) fl.push({ P, s: P.L * i / n }); });
     const fGeo = new T.BufferGeometry(); const fPos = new Float32Array(fl.length * 3), fCol = new Float32Array(fl.length * 3); const tc = new T.Color();
@@ -156,7 +163,7 @@
         crossings.push({ p: new T.Vector3(A.a.x + t * d1x, (yA + yB) / 2, A.a.z + t * d1z), top, bot, gap: (top.y - top.s.path.r0) - (bot.y + bot.s.path.r0), gy: gA, est: A.est || Bq.est }); } }); }
     // stats for the dashboard
     const lenBy = {}; paths.forEach(P => { lenBy[P.d] = (lenBy[P.d] || 0) + P.L; });
-    return { B0, crossings, structs: Object.values(structs).flat(), S, ground, outer, soil, frame, fg, flow, fl, at, pickables, paths, segs, byDisc, clashes, span, datum, O, kx, XZ, llOf, sat, lenBy, box: { x0: ex0, x1: ex1, z0: ez0, z1: ez1, depth: depthB, c: bc }, counts: { segs: segs.length, structs: Object.values(structs).reduce((a, b) => a + b.length, 0), err: CL.filter(r => r.sev === 'err').length, warn: CL.filter(r => r.sev === 'warn').length } };
+    return { ovl, B0, crossings, structs: Object.values(structs).flat(), S, ground, outer, soil, frame, fg, flow, fl, at, pickables, paths, segs, byDisc, clashes, span, datum, O, kx, XZ, llOf, sat, lenBy, box: { x0: ex0, x1: ex1, z0: ez0, z1: ez1, depth: depthB, c: bc }, counts: { segs: segs.length, structs: Object.values(structs).reduce((a, b) => a + b.length, 0), err: CL.filter(r => r.sev === 'err').length, warn: CL.filter(r => r.sev === 'warn').length } };
   }
 
   /* ---------- the viewer: 3D scene + 2D map on the open basemap + live cross-section + attributes, like Pro / Civil 3D ---------- */
@@ -168,7 +175,7 @@
     const ls = (layers || []).filter(l => l.features && l.features.length && l.leaf); if (!ls.length) return GV.toast('مفيش طبقات للعرض');
     meta = meta || {}; close(); const T = window.THREE, X = window.THREE_X;
     if (meta.pid && GV.runClash && (!GV.clashLast || GV.clashLast.pid !== meta.pid)) try { GV.runClash(meta.pid, true); } catch (e) { }
-    const set = Object.assign({ ex: 2, ground: 0.9, labels: true, flow: true, flowMode: 'net', bloom: false, place: true }, (() => { try { return JSON.parse(GV.store.get('gv_3dset') || '{}'); } catch (e) { return {}; } })());
+    const set = Object.assign({ ex: 1, ground: 0.9, labels: true, flow: true, flowMode: 'net', bloom: false, place: true }, (() => { try { return JSON.parse(GV.store.get('gv_3dset') || '{}'); } catch (e) { return {}; } })());
     const saveSet = () => GV.store.set('gv_3dset', JSON.stringify(set));
     let tpls = GV.baseTpl ? GV.baseTpl() : []; if (!tpls.length) tpls = ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'];
     // ---------- layout ----------
@@ -204,7 +211,7 @@
     // probe: where the cross-section is cut (yellow line from the ground down)
     const probe = new T.Group(); const pl = new T.Mesh(new T.CylinderGeometry(0.05, 0.05, 1, 8), new T.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.85 })); probe.add(pl);
     const pr = new T.Mesh(new T.TorusGeometry(0.9, 0.05, 8, 40), new T.MeshBasicMaterial({ color: 0xfde047 })); pr.rotation.x = Math.PI / 2; probe.add(pr);
-    const plane = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.035, side: T.DoubleSide, depthWrite: false })); probe.add(plane); const pe = new T.LineSegments(new T.EdgesGeometry(new T.PlaneGeometry(1, 1)), new T.LineBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.55 })); plane.add(pe); B.S.add(probe);
+    const plane = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false })); probe.add(plane); const pe = new T.LineSegments(new T.EdgesGeometry(new T.PlaneGeometry(1, 1)), new T.LineBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.55 })); plane.add(pe); B.S.add(probe);
     R.gCur = set.ground;
     const setG = o => { B.ground.material.opacity = o; B.outer.material.opacity = Math.min(o, 0.95); };
     ren.sortObjects = false; B.S.fog = new T.Fog(0x2a1c10, 1e7, 2e7); let below = false;
@@ -422,10 +429,10 @@
     const Fn = (s, px, b) => (b ? 'bold ' : '') + Math.round(px * s) + 'px "Segoe UI", Tahoma, system-ui, sans-serif';
     const wrapTxt = (c, t, maxW) => { const out = []; let line = ''; String(t).split(' ').forEach(w => { const tt = line ? line + ' ' + w : w; if (c.measureText(tt).width > maxW && line) { out.push(line); line = w; } else line = tt; }); if (line) out.push(line); return out; };
     let sec0 = { items: [], W: 7, rgt: new T.Vector3(1, 0, 0), fwd: new T.Vector3(0, 0, -1) };
-    function hud(c, w, h, now, rec) { c.clearRect(0, 0, w, h); const s = Math.max(0.6, Math.min(w, h * 16 / 9) / 1280); c.direction = 'rtl'; c.textBaseline = 'middle'; const time = (now - R.t0) / 1000;
+    function hud(c, w, h, now, rec) { if (!rec) c.clearRect(0, 0, w, h); const s = Math.max(0.6, Math.min(w, h * 16 / 9) / 1280); c.direction = 'rtl'; c.textBaseline = 'middle'; const time = (now - R.t0) / 1000;
       // depth tags on the pipes the section cuts (the same ones as the section panel)
       if (set.labels && !R.tcard) { const used = []; sec0.items.slice(0, 8).forEach(o => { const pp = proj(o.p); if (!pp) return; const X0 = pp[0] * w, Y0 = pp[1] * h; if (X0 < 0 || X0 > w || Y0 < 0 || Y0 > h) return; const inv = o.gy - (o.cy - o.P.r0);
-        const t = (AR[o.P.d] || '') + (o.P.id ? ' ' + o.P.id : '') + ' · عمق ' + inv.toFixed(2) + ' م' + (o.P.est ? ' (تقديري)' : ''); c.font = Fn(s, 13, true); const tw = c.measureText(t).width + 18 * s; let ly = Y0 - 40 * s; while (used.some(u => Math.abs(u[0] - X0) < (u[2] + tw) / 2 && Math.abs(u[1] - ly) < 26 * s)) ly -= 28 * s; used.push([X0, ly, tw]);
+        const t = (AR[o.P.d] || '') + (o.P.id ? ' ' + o.P.id : '') + ' · عمق ' + inv.toFixed(2) + ' م' + (o.P.est ? ' (تقديري)' : ''); c.font = Fn(s, 13, true); const tw = c.measureText(t).width + 18 * s; let ly = Y0 - 40 * s; if (R.moving) { if (used.length >= 3) return; } else { while (used.some(u => Math.abs(u[0] - X0) < (u[2] + tw) / 2 && Math.abs(u[1] - ly) < 26 * s)) ly -= 28 * s; } used.push([X0, ly, tw]);
         const col = hex(COL[o.P.d]); c.strokeStyle = col; c.lineWidth = 1.4 * s; c.beginPath(); c.moveTo(X0, Y0); c.lineTo(X0, ly + 11 * s); c.stroke(); c.fillStyle = col; c.beginPath(); c.arc(X0, Y0, 4 * s, 0, 7); c.fill(); c.fillStyle = 'rgba(6,18,29,.85)'; rr(c, X0 - tw / 2, ly - 12 * s, tw, 24 * s, 8 * s); c.fill(); c.strokeStyle = col; c.stroke(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(t, X0, ly); }); }
       // clash tags
       if (!R.tcard) { const used2 = []; B.clashes.map(k => ({ k, d: k.pos.distanceTo(cam.position) })).sort((a, b) => a.d - b.d).slice(0, 5).forEach(({ k }) => { if (R.hidden && k.two.some(o => R.hidden[o.s.d])) return; const pp = proj(k.pos); if (!pp) return; const X0 = pp[0] * w, Y0 = pp[1] * h; if (X0 < 0 || X0 > w || Y0 < 0 || Y0 > h) return;
@@ -453,7 +460,7 @@
 
     /* ----- loop ----- */
     const ox = ov.getContext('2d'), mx = mapCv.getContext('2d'), sx = secCv.getContext('2d'); let last = performance.now();
-    const size = () => { const w = main.clientWidth, h = main.clientHeight; ren.setSize(w, h, false); comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); ov.width = cv.width; ov.height = cv.height; const dpr = Math.min(2, window.devicePixelRatio || 1); [mapCv, secCv].forEach(k => { k.width = Math.max(300, k.clientWidth * dpr); k.height = Math.max(220, k.clientHeight * dpr); }); };
+    const size = () => { const w = main.clientWidth, h = main.clientHeight; ren.setSize(w, h, false); comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); ov.width = cv.width; ov.height = cv.height; B.ovl.forEach(o => o.material.resolution && o.material.resolution.set(w, h)); const dpr = Math.min(2, window.devicePixelRatio || 1); [mapCv, secCv].forEach(k => { k.width = Math.max(300, k.clientWidth * dpr); k.height = Math.max(220, k.clientHeight * dpr); }); };
     window.addEventListener('resize', size); R.size = size; size();
     const fArr = B.flow.geometry.attributes.position; let fr = 0;
     const loop = now => { if (!R || R.wrap !== wrap) return; const dt = Math.min(0.1, (now - last) / 1000); last = now; const time = (now - R.t0) / 1000; fr++;
@@ -466,15 +473,16 @@
         if (!R.paused) { const eye = p.clone().addScaledVector(side, 1.4 + P.r).add(new T.Vector3(0, 0.5 + P.r, 0)).addScaledVector(dir, -2.6); cam.position.lerp(eye, 0.12); const look = B.at(P, Math.min(P.L3 - 0.001, W.s + 6)); ctl.target.lerp(look, 0.12); cam.lookAt(ctl.target); } else ctl.update(); F = p; }
       else { if (ctl.enabled) ctl.update(); else cam.lookAt(ctl.target); F = ctl.target; }
       // probe & section at the point we look at
-      if (fr % 2 === 0 || R.rec) { sec0 = section(F); }
+      { const k = cam.position.x.toFixed(2) + ',' + cam.position.y.toFixed(2) + ',' + cam.position.z.toFixed(2) + ',' + F.x.toFixed(2) + ',' + F.z.toFixed(2); if (k !== R.poseK) { R.poseK = k; R.lastMove = now; } R.moving = now - (R.lastMove || 0) < 350; }
+      if (!R.secT || (!R.moving && R.secT < R.lastMove) || now - R.secT > 500) { sec0 = section(F); R.secT = now; R.secDirty = true; }
+      { const below = cam.position.y < -0.2; const op = below ? 0 : Math.max(0, Math.min(1, (cam.position.y - 12) / 60)); B.ovl.forEach(o => { o.visible = op > 0.02 && !(R.hidden && R.hidden[o.userData.d]); o.material.opacity = op; }); }
       const gyF = sec0.items.length ? sec0.items[0].gy : 0; const depP = Math.max(2.5, ...sec0.items.map(o => o.gy - o.cy + 1)); pl.scale.set(1, depP, 1); pl.position.set(0, -depP / 2, 0); probe.position.set(F.x, gyF + 0.05, F.z); plane.scale.set(sec0.W * 2, depP, 1); plane.position.set(0, -depP / 2, 0); plane.rotation.y = Math.atan2(sec0.rgt.x, sec0.rgt.z) - Math.PI / 2;
       if (set.flow) { B.fl.forEach((o, i) => { if (!R.paused || !R.tour) o.s += dt * (/power|light|tele/.test(o.P.d) ? 6 : o.P.v != null ? Math.max(0.4, Math.min(4, o.P.v)) * 1.3 : 1.6); const p = B.at(o.P, o.s); fArr.array[i * 3] = p.x; fArr.array[i * 3 + 1] = p.y; fArr.array[i * 3 + 2] = p.z; }); fArr.needsUpdate = true; }
       B.clashes.forEach((k, i) => { const ph = (time * 0.8 + i * 0.37) % 1; const sc1 = 0.6 + ph * 2.4; k.ring.scale.set(sc1, sc1, sc1); k.ring.material.opacity = 0.95 * (1 - ph); });
-      B.frame.material.opacity = 0.5 + 0.25 * Math.sin(time * 1.5);
       { const dd = cam.position.distanceTo(ctl.target); const nr = Math.min(5, Math.max(0.05, dd / 3000)); if (Math.abs(nr - cam.near) / cam.near > 0.2) { cam.near = nr; cam.far = Math.max(20000, sz * 30); cam.updateProjectionMatrix(); } }
       { if (!below && cam.position.y < -0.4) below = true; else if (below && cam.position.y > 0.1) below = false; setG(below ? Math.min(R.gCur, 0.28) : R.gCur); B.S.fog.near = below ? 25 : 1e7; B.S.fog.far = below ? 300 : 2e7; }
       bloom.enabled = set.bloom; comp.render();
-      if (fr % 2 === 0 || R.rec) { const s2 = Math.min(2, window.devicePixelRatio || 1) * 0.9; drawMap(mx, mapCv.width, mapCv.height, s2, F); drawSection(sx, secCv.width, secCv.height, sec0, s2); }
+      if (fr % 3 === 0 || R.rec) { const s2 = Math.min(2, window.devicePixelRatio || 1) * 0.9; drawMap(mx, mapCv.width, mapCv.height, s2, F); if (R.secDirty || R.rec) { drawSection(sx, secCv.width, secCv.height, sec0, s2); R.secDirty = false; } }
       hud(ox, ov.width, ov.height, now, false);
       if (R.rec) { const rx = R.rec.rx; rx.drawImage(cv, 0, 0); hud(rx, rx.canvas.width, rx.canvas.height, now, true); }
       R.raf = requestAnimationFrame(loop); };
