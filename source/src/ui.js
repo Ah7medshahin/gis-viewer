@@ -3,7 +3,7 @@
    has added its own tiles, so new tools land in the right section automatically. */
 (function () {
   'use strict';
-  window.GV_APPV = 'v68';
+  window.GV_APPV = 'v69';
   const GV = window.GV; const { $, el } = GV;
   const CATS = [
     { id: 'flow', ic: '🚀', t: 'مسارات الشغل الكاملة', d: 'من أول الملف لحد التسليم خطوة بخطوة', m: ['من الكاد لـ GIS', 'فحص وتسليم داتا GIS'] },
@@ -169,6 +169,8 @@
     ' .rb-b{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:64px;max-width:96px;padding:4px 6px;border-radius:8px;color:#dbe9ec}.rb-b span{font-size:20px;line-height:1}.rb-b small{font-size:11.5px;line-height:1.2;text-align:center}.rb-b.big span{font-size:26px}.rb-b:hover{background:rgba(43,179,190,.16)}.rb-b:active{background:rgba(43,179,190,.3)}',
     ' body.rb-on .top{display:none}body.rb-on .fab-col{top:calc(var(--rbh) + 12px)}body.rb-on .open-bar.dock{display:none}',
     ' body.rb-on .sheet:not(.dock){top:calc(var(--rbh) + 12px)}body.rb-on .sheet.dock{max-height:calc(100vh - var(--rbh) - 24px)}body.rb-on #layerSheet{top:calc(var(--rbh) + 12px)}body.rb-on .empty{padding-top:calc(var(--rbh) + 28px)}}',
+    // phones: a group / file name gets its own full line and wraps instead of being cut to "…"; its buttons go under it
+    '@media (max-width:760px){.src-head{flex-wrap:wrap;row-gap:4px}.src-head>.src-title{flex:1 1 100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.src-title b{flex:1 1 0;min-width:0;white-space:normal;overflow:visible;text-overflow:clip;word-break:break-word;line-height:1.35;font-size:14.5px}.src-head>.icon-btn{margin-inline-start:0}.lgrp>.src-head{border-bottom:1px solid var(--line);padding-bottom:6px}}',
     '@media (max-width:600px){.tl-hub{grid-template-columns:1fr 1fr;gap:8px}.tl-card{padding:11px}}',
     '@media (max-width:600px){.tl-grid{grid-template-columns:1fr 1fr;gap:6px;padding:0 8px 8px}.tool.tl-tile{grid-template-columns:1fr;grid-template-rows:auto auto auto;padding:9px;min-height:0}.tool.tl-tile>span{grid-row:auto;width:32px;height:32px;font-size:17px}.tool.tl-tile>small{-webkit-line-clamp:2}}'
   ].join('');
