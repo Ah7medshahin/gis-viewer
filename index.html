@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v71";
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v72";
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").then(r=>{window.GV_SWR=r}).catch(()=>{});
 const gvApply=v=>{const go=()=>location.replace(location.pathname+"?u="+v);Promise.all([window.caches?caches.keys().then(k=>Promise.all(k.map(x=>caches.delete(x)))):0,window.GV_SWR?GV_SWR.update().catch(()=>{}):0]).then(go,go)};
 const gvBar=v=>{if(document.getElementById("gvUpd")||!document.body)return;const b=document.createElement("div");b.id="gvUpd";b.textContent="🔄 فيه تحديث جديد للبرنامج — دوس هنا عشان يتحدّث";b.style.cssText="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:#1565c0;color:#fff;padding:12px 18px;border-radius:24px;font:600 15px system-ui;box-shadow:0 4px 16px #0006;cursor:pointer;direction:rtl;max-width:92vw;text-align:center";b.onclick=()=>{b.textContent="⏳ بيتحدّث...";gvApply(v)};document.body.appendChild(b)};
@@ -4253,9 +4253,9 @@ return ret;
     // Chrome on Android lets a page hand only a few file kinds to other apps (pdf, csv, txt, pictures …) and refuses
     // kmz / zip / xlsx / gdb with "Permission denied". For those the file is downloaded and WhatsApp is opened,
     // then it is attached from WhatsApp as a document. iPhone Safari shares every kind directly.
-    const UA = navigator.userAgent || '', isAnd = /Android/i.test(UA), isMob = isAnd || /iPhone|iPad|iPod/i.test(UA);
+    const UA = navigator.userAgent || '', isAnd = /Android/i.test(UA), isIOS = /iPhone|iPad|iPod/i.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1), isMob = isAnd || isIOS;
     const AND_OK = new Set(['csv', 'txt', 'pdf', 'png', 'jpg']);
-    const canShare = !!(file && navigator.canShare && navigator.share && !(isAnd && !AND_OK.has(ext)) && (() => { try { return navigator.canShare({ files: [file] }); } catch (e) { return false; } })());
+    const canShare = !!(file && navigator.canShare && navigator.share && (isIOS || AND_OK.has(ext)) && (() => { try { return navigator.canShare({ files: [file] }); } catch (e) { return false; } })());
     const old = document.getElementById('gvShare'); if (old) old.remove();
     const ov = el('div', 'gv-share'); ov.id = 'gvShare';
     const card = el('div', 'gv-share-card');
@@ -4264,17 +4264,16 @@ return ret;
     const close = () => ov.remove();
     const btn = (t, cls, fn) => { const b = el('button', cls, t); b.type = 'button'; b.onclick = fn; card.appendChild(b); return b; };
     const steps = el('div', 'gv-share-h'); steps.style.display = 'none';
-    steps.innerHTML = '<b>✅ الملف نزل على الموبايل (فولدر Download).</b><br>في واتساب: افتح الشخص ← <b>📎</b> ← <b>مستند</b> ← هتلاقي <b dir="ltr">' + filename.replace(/[<>&]/g, '') + '</b> في الأول ← إرسال.';
-    const dlWa = async () => { await saveFile(filename, data); steps.style.display = ''; setTimeout(() => { window.open('https://wa.me/', '_blank'); }, 900); };
+    steps.innerHTML = '<b>✅ الملف نزل ' + (isMob ? 'على الموبايل (فولدر Download)' : 'في فولدر التنزيلات (Downloads)') + '.</b><br>في واتساب' + (isMob ? '' : ' (الديسكتوب أو الويب)') + ': افتح الشخص ← <b>📎</b> ← <b>مستند</b> ← هتلاقي <b dir="ltr">' + filename.replace(/[<>&]/g, '') + '</b> في الأول ← إرسال.';
+    const dlWa = async () => { await saveFile(filename, data); steps.style.display = ''; setTimeout(() => { window.open(isMob ? 'https://wa.me/' : 'https://web.whatsapp.com/', '_blank'); }, 900); };
     if (canShare) btn('📤 ابعته (واتساب / إيميل / درايف …)', 'open-btn gv-share-go', async () => {
       try { await navigator.share({ files: [file], title: filename }); close(); }
       catch (e) { if (e && e.name === 'AbortError') return; await dlWa(); }
     });
-    else if (isMob) btn('📥 نزّله وافتح واتساب', 'open-btn gv-share-go', dlWa);
+    else btn('📥 نزّله وافتح واتساب', 'open-btn gv-share-go', dlWa);
     btn('⬇ نزّله على الجهاز بس', 'chip', async () => { await saveFile(filename, data); });
-    if (!isMob) btn('💬 افتح واتساب ويب', 'chip', () => window.open('https://web.whatsapp.com/', '_blank'));
     card.appendChild(steps);
-    if (!canShare) card.appendChild(el('div', 'muted small gv-share-h', isAnd ? 'كروم على أندرويد مش بيسمح يبعت ملفات ' + ext.toUpperCase() + ' لواتساب مباشرة، فبننزّله وتبعته من واتساب كمستند (خطوتين).' : 'نزّل الملف، وبعدين من واتساب: 📎 ← مستند ← اختار الملف.'));
+    if (!canShare) card.appendChild(el('div', 'muted small gv-share-h', 'المتصفح (كروم/إيدج) مش بيسمح يبعت ملفات ' + ext.toUpperCase() + ' لواتساب مباشرة، فبننزّله وتبعته من واتساب كمستند (خطوتين).'));
     btn('إغلاق', 'chip', close);
     ov.onclick = e => { if (e.target === ov) close(); };
     ov.appendChild(card); document.body.appendChild(ov);
@@ -16398,7 +16397,7 @@ three/build/three.module.js:
    has added its own tiles, so new tools land in the right section automatically. */
 (function () {
   'use strict';
-  window.GV_APPV = 'v71';
+  window.GV_APPV = 'v72';
   const GV = window.GV; const { $, el } = GV;
   const CATS = [
     { id: 'flow', ic: '🚀', t: 'مسارات الشغل الكاملة', d: 'من أول الملف لحد التسليم خطوة بخطوة', m: ['من الكاد لـ GIS', 'فحص وتسليم داتا GIS'] },

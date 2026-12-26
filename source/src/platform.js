@@ -40,9 +40,9 @@
     // Chrome on Android lets a page hand only a few file kinds to other apps (pdf, csv, txt, pictures …) and refuses
     // kmz / zip / xlsx / gdb with "Permission denied". For those the file is downloaded and WhatsApp is opened,
     // then it is attached from WhatsApp as a document. iPhone Safari shares every kind directly.
-    const UA = navigator.userAgent || '', isAnd = /Android/i.test(UA), isMob = isAnd || /iPhone|iPad|iPod/i.test(UA);
+    const UA = navigator.userAgent || '', isAnd = /Android/i.test(UA), isIOS = /iPhone|iPad|iPod/i.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1), isMob = isAnd || isIOS;
     const AND_OK = new Set(['csv', 'txt', 'pdf', 'png', 'jpg']);
-    const canShare = !!(file && navigator.canShare && navigator.share && !(isAnd && !AND_OK.has(ext)) && (() => { try { return navigator.canShare({ files: [file] }); } catch (e) { return false; } })());
+    const canShare = !!(file && navigator.canShare && navigator.share && (isIOS || AND_OK.has(ext)) && (() => { try { return navigator.canShare({ files: [file] }); } catch (e) { return false; } })());
     const old = document.getElementById('gvShare'); if (old) old.remove();
     const ov = el('div', 'gv-share'); ov.id = 'gvShare';
     const card = el('div', 'gv-share-card');
@@ -51,17 +51,16 @@
     const close = () => ov.remove();
     const btn = (t, cls, fn) => { const b = el('button', cls, t); b.type = 'button'; b.onclick = fn; card.appendChild(b); return b; };
     const steps = el('div', 'gv-share-h'); steps.style.display = 'none';
-    steps.innerHTML = '<b>✅ الملف نزل على الموبايل (فولدر Download).</b><br>في واتساب: افتح الشخص ← <b>📎</b> ← <b>مستند</b> ← هتلاقي <b dir="ltr">' + filename.replace(/[<>&]/g, '') + '</b> في الأول ← إرسال.';
-    const dlWa = async () => { await saveFile(filename, data); steps.style.display = ''; setTimeout(() => { window.open('https://wa.me/', '_blank'); }, 900); };
+    steps.innerHTML = '<b>✅ الملف نزل ' + (isMob ? 'على الموبايل (فولدر Download)' : 'في فولدر التنزيلات (Downloads)') + '.</b><br>في واتساب' + (isMob ? '' : ' (الديسكتوب أو الويب)') + ': افتح الشخص ← <b>📎</b> ← <b>مستند</b> ← هتلاقي <b dir="ltr">' + filename.replace(/[<>&]/g, '') + '</b> في الأول ← إرسال.';
+    const dlWa = async () => { await saveFile(filename, data); steps.style.display = ''; setTimeout(() => { window.open(isMob ? 'https://wa.me/' : 'https://web.whatsapp.com/', '_blank'); }, 900); };
     if (canShare) btn('📤 ابعته (واتساب / إيميل / درايف …)', 'open-btn gv-share-go', async () => {
       try { await navigator.share({ files: [file], title: filename }); close(); }
       catch (e) { if (e && e.name === 'AbortError') return; await dlWa(); }
     });
-    else if (isMob) btn('📥 نزّله وافتح واتساب', 'open-btn gv-share-go', dlWa);
+    else btn('📥 نزّله وافتح واتساب', 'open-btn gv-share-go', dlWa);
     btn('⬇ نزّله على الجهاز بس', 'chip', async () => { await saveFile(filename, data); });
-    if (!isMob) btn('💬 افتح واتساب ويب', 'chip', () => window.open('https://web.whatsapp.com/', '_blank'));
     card.appendChild(steps);
-    if (!canShare) card.appendChild(el('div', 'muted small gv-share-h', isAnd ? 'كروم على أندرويد مش بيسمح يبعت ملفات ' + ext.toUpperCase() + ' لواتساب مباشرة، فبننزّله وتبعته من واتساب كمستند (خطوتين).' : 'نزّل الملف، وبعدين من واتساب: 📎 ← مستند ← اختار الملف.'));
+    if (!canShare) card.appendChild(el('div', 'muted small gv-share-h', 'المتصفح (كروم/إيدج) مش بيسمح يبعت ملفات ' + ext.toUpperCase() + ' لواتساب مباشرة، فبننزّله وتبعته من واتساب كمستند (خطوتين).'));
     btn('إغلاق', 'chip', close);
     ov.onclick = e => { if (e.target === ov) close(); };
     ov.appendChild(card); document.body.appendChild(ov);
