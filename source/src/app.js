@@ -782,7 +782,27 @@
   const KIND_AR = { point: 'نقاط', line: 'خطوط', polygon: 'مضلعات', mixed: 'مختلط', table: 'جدول' };
   // ---- layer groups: your own named folders for CAD or database layers (remembered) ----
   let LG = []; try { LG = JSON.parse(store.get('gv_lgroups') || '[]'); } catch (e) { }
-  const saveLG = () => { store.set('gv_lgroups', JSON.stringify(LG)); if (GV.onDirty) GV.onDirty(); };
+  // main groups (جروب رئيسي): a folder that holds several groups; a group points at its main group with g.pid
+  let LP = []; try { LP = JSON.parse(store.get('gv_lparents') || '[]'); } catch (e) { }
+  const saveLG = () => { LP = LP.filter(P => LG.some(g => g.pid === P.id) || P.keep); store.set('gv_lgroups', JSON.stringify(LG)); store.set('gv_lparents', JSON.stringify(LP)); if (GV.onDirty) GV.onDirty(); };
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  // small picker: tick groups to put in a main group (new or existing)
+  function pickGroups(title, pre, onOk) { let w = document.getElementById('askBox'); if (w) w.remove(); w = el('div', 'qc-rev'); w.id = 'askBox';
+    const h = el('div', 'qc-rev-h'); h.appendChild(el('b', null, title)); const x = el('button', 'icon-btn', '✕'); x.onclick = () => w.remove(); h.appendChild(x); w.appendChild(h);
+    const all = sources.flatMap(sr => sr.layers); const list = el('div', 'cklist lp-pick'); const cbs = [];
+    LG.forEach(g => { const n = all.filter(l => grpOf(l) === g).length; if (!n) return; const lab = el('label', 'ck'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = pre.indexOf(g) >= 0; cb._g = g; cbs.push(cb);
+      const P = g.pid && LP.find(q => q.id === g.pid); lab.append(cb, el('span', null, '📁 ' + g.name), el('small', 'muted', ' · ' + n + ' طبقة' + (P ? ' · جوه 🗂 ' + P.name : ''))); list.appendChild(lab); });
+    if (!cbs.length) { w.appendChild(el('p', 'muted', 'لسه مفيش جروبات. اعمل جروبات الأول (📁 جروب لكل ملف أو ☑ اختار طبقات).')); document.body.appendChild(w); return; }
+    const ok = el('button', 'chip ok', 'تمام'); ok.onclick = () => { const gs = cbs.filter(c => c.checked).map(c => c._g); if (!gs.length) return toast('علّم على جروب واحد على الأقل'); w.remove(); onOk(gs); };
+    w.append(list, ok); document.body.appendChild(w); }
+  function moveToParent(g) { let w = document.getElementById('askBox'); if (w) w.remove(); w = el('div', 'qc-rev'); w.id = 'askBox';
+    const h = el('div', 'qc-rev-h'); h.appendChild(el('b', null, 'حط «' + g.name + '» في جروب رئيسي')); const x = el('button', 'icon-btn', '✕'); x.onclick = () => w.remove(); h.appendChild(x); w.appendChild(h);
+    const go = pid => { g.pid = pid || undefined; w.remove(); saveLG(); renderLayers(); };
+    LP.forEach(P => { const b = el('button', 'chip' + (g.pid === P.id ? ' on' : ''), (g.pid === P.id ? '✓ ' : '') + '🗂 ' + P.name); b.onclick = () => go(P.id); w.appendChild(b); });
+    const nb = el('button', 'chip ok', '＋ جروب رئيسي جديد'); nb.onclick = () => { w.remove(); askText('اسم الجروب الرئيسي', '').then(v => { if (!v || !v.trim()) return; const P = { id: newId(), name: v.trim(), open: true }; LP.push(P); g.pid = P.id; saveLG(); renderLayers(); }); }; w.appendChild(nb);
+    if (g.pid) { const ob = el('button', 'chip', '⇱ طلّعه من الجروب الرئيسي'); ob.onclick = () => go(''); w.appendChild(ob); }
+    w.querySelectorAll('.chip').forEach(b => { b.style.display = 'flex'; b.style.width = '100%'; b.style.margin = '6px 0'; b.style.justifyContent = 'center'; });
+    document.body.appendChild(w); }
   let autoGrp = store.get('gv_autogrp') === '1';
   function groupPerFile(srcs) {
     let n = 0;
@@ -845,8 +865,9 @@
     const bar = el('div', 'src-tools lg-bar');
     if (!lgSel) { const nb = el('button', 'chip', '☑ اختار طبقات (جروب / مسح / سيب بس)'); nb.title = 'اختار طبقات (كاد أو داتا بيز) واعملهم جروب باسمك'; nb.onclick = () => { lgSel = new Set(); renderLayers(); }; bar.appendChild(nb);
       const pf = el('button', 'chip', '📁 جروب لكل ملف'); pf.title = 'كل ملف مفتوح يبقى جروب باسمه (الطبقات اللي مش في جروب بس)'; pf.onclick = () => { const n = groupPerFile(sources.slice()); toast(n ? 'اتعمل ' + n + ' جروب' : 'كل الطبقات في جروبات بالفعل'); };
+      const mp = el('button', 'chip', '🗂 جروب رئيسي'); mp.title = 'اعمل جروب رئيسي يجمع كذا جروب جواه'; mp.onclick = () => pickGroups('🗂 جروب رئيسي جديد — علّم على الجروبات اللي جواه', [], gs => askText('اسم الجروب الرئيسي', '').then(v => { if (!v || !v.trim()) return; const P = { id: newId(), name: v.trim(), open: true }; LP.push(P); gs.forEach(g => { g.pid = P.id; }); saveLG(); renderLayers(); toast('اتعمل جروب رئيسي فيه ' + gs.length + ' جروب'); }));
       const au = el('button', 'chip' + (autoGrp ? ' on' : ''), (autoGrp ? '✓ ' : '') + 'جروب تلقائي لكل ملف أفتحه'); au.onclick = () => { autoGrp = !autoGrp; store.set('gv_autogrp', autoGrp ? '1' : '0'); renderLayers(); };
-      bar.append(pf, au); }
+      bar.append(pf, mp, au); }
     else {
       bar.title = 'كليك = طبقة · Shift+كليك = من اللي فاتت لحد هنا · Ctrl+كليك = زوّد أو شيل واحدة · Ctrl+A = الكل'; bar.appendChild(el('span', 'small', 'علّم على الطبقات (Shift للمدى · Ctrl للتعدد) (')); const nn = el('b', null, String(lgSel.size)); nn.id = 'lgN'; bar.appendChild(nn); bar.appendChild(el('span', 'small', ')'));
       const nm = el('input'); nm.placeholder = 'اسم الجروب الجديد'; nm.style.cssText = 'max-width:170px';
@@ -861,7 +882,7 @@
     }
     box.appendChild(bar);
     const all = sources.flatMap(sr => sr.layers);
-    LG.forEach(g => {
+    const drawG = (g, box) => {
       const ls = all.filter(l => grpOf(l) === g); if (!ls.length && !lgSel) return;
       const sec = el('section', 'src lgrp'); const h = el('div', 'src-head'); const t = el('div', 'src-title');
       const fold = el('button', 'icon-btn small', g.open === false ? '▸' : '▾'); fold.onclick = () => { g.open = g.open === false; saveLG(); renderLayers(); };
@@ -873,10 +894,30 @@
       const only = el('button', 'icon-btn small', '★'); only.title = 'سيب الجروب ده بس وامسح باقي الطبقات من الشغل'; only.onclick = () => keepOnly(ls, 'الجروب «' + g.name + '»');
       const sty = el('button', 'icon-btn small', '🎨'); sty.title = 'ليبل وألوان ورموز لكل طبقات الجروب'; sty.onclick = () => { const arr = ls.filter(x => x.leaf); arr.gName = g.name; if (arr.length) openStyle(arr[0], true, arr); };
       const shr = el('button', 'icon-btn small', '📤'); shr.title = 'صدّر الجروب كداتا بيز (GDB/GPKG) أو كاد أو KML/KMZ … وابعته لأي حد'; shr.onclick = () => { if (GV.openExport) GV.openExport(ls.slice(), { grp: g.name }); };
-      h.append(vis, zm, shr, sty, only, rn, dl); sec.appendChild(h);
+      const mv = el('button', 'icon-btn small', '🗂'); mv.title = g.pid ? 'انقله لجروب رئيسي تاني أو طلّعه' : 'حطه في جروب رئيسي'; mv.onclick = () => moveToParent(g);
+      h.append(vis, zm, shr, sty, mv, only, rn, dl); sec.appendChild(h);
       if (g.open !== false) ls.forEach(l => { const r = mkRow(l); const out = el('button', 'icon-btn small', '⇱'); out.title = 'طلّعها من الجروب'; out.onclick = () => { l._grp = ''; g.keys = g.keys.filter(k => keysOf(l).indexOf(k) < 0 || all.some(o => o !== l && o._grp === g.id && keysOf(o).indexOf(k) >= 0)); LG = LG.filter(x => x.keys.length); saveLG(); renderLayers(); }; r.querySelector('.lyr-acts').appendChild(out); sec.appendChild(r); });
       box.appendChild(sec);
+    };
+    // main groups first, each holding its groups; then the groups that are on their own
+    const lsOfP = P => all.filter(l => { const g = grpOf(l); return g && g.pid === P.id; });
+    LP.forEach(P => {
+      const gs = LG.filter(g => g.pid === P.id); const ls = lsOfP(P); if (!ls.length && !lgSel) return;
+      const sec = el('section', 'src lpar'); const h = el('div', 'src-head'); const t = el('div', 'src-title');
+      const fold = el('button', 'icon-btn small', P.open === false ? '▸' : '▾'); fold.onclick = () => { P.open = P.open === false; saveLG(); renderLayers(); };
+      t.append(fold, el('b', null, '🗂 ' + P.name), el('span', 'tag', gs.filter(g => all.some(l => grpOf(l) === g)).length + ' جروب · ' + ls.length + ' طبقة')); h.appendChild(t);
+      const vis = el('button', 'icon-btn small', ls.some(l => l.visible) ? '👁' : '◌'); vis.title = 'إظهار/إخفاء كل اللي جوه'; vis.onclick = () => { const v = !ls.some(l => l.visible); ls.forEach(l => setVis(l, v)); renderLayers(); };
+      const zm = el('button', 'icon-btn small', '⤢'); zm.title = 'زوم على الجروب الرئيسي'; zm.onclick = () => { let bb = null; ls.forEach(l => { if (l.leaf && l.visible) { const b2 = l.leaf.getBounds(); if (b2.isValid()) bb = bb ? bb.extend(b2) : L.latLngBounds(b2.getSouthWest(), b2.getNorthEast()); } }); if (bb) map.fitBounds(bb, { padding: [30, 30], maxZoom: 18 }); };
+      const shr = el('button', 'icon-btn small', '📤'); shr.title = 'صدّر كل اللي جوه الجروب الرئيسي (GDB/GPKG/كاد/KMZ …) وابعته'; shr.onclick = () => { if (GV.openExport) GV.openExport(ls.slice(), { grp: P.name, icon: '🗂' }); };
+      const add = el('button', 'icon-btn small', '＋'); add.title = 'زوّد / شيل جروبات منه'; add.onclick = () => pickGroups('🗂 ' + P.name + ' — علّم على الجروبات اللي جواه', gs, sel => { LG.forEach(g => { if (sel.indexOf(g) >= 0) g.pid = P.id; else if (g.pid === P.id) g.pid = undefined; }); saveLG(); renderLayers(); });
+      const only = el('button', 'icon-btn small', '★'); only.title = 'سيب الجروب الرئيسي ده بس وامسح باقي الطبقات من الشغل'; only.onclick = () => keepOnly(ls, 'الجروب الرئيسي «' + P.name + '»');
+      const rn = el('button', 'icon-btn small', '✎'); rn.title = 'غيّر الاسم'; rn.onclick = () => askText('اسم الجروب الرئيسي', P.name).then(v => { if (v && v.trim()) { P.name = v.trim(); saveLG(); renderLayers(); } });
+      const dl = el('button', 'icon-btn small', '✕'); dl.title = 'فك الجروب الرئيسي (الجروبات بترجع زي ما هي)'; dl.onclick = () => { LG.forEach(g => { if (g.pid === P.id) g.pid = undefined; }); LP = LP.filter(x => x !== P); saveLG(); renderLayers(); };
+      h.append(vis, zm, shr, add, only, rn, dl); sec.appendChild(h);
+      if (P.open !== false) { const inner = el('div', 'lpar-in'); gs.forEach(g => drawG(g, inner)); sec.appendChild(inner); }
+      box.appendChild(sec);
     });
+    LG.forEach(g => { if (!g.pid || !LP.some(P => P.id === g.pid)) drawG(g, box); });
   }
   function renderLayers() {
     const box = $('#layerList'); box.textContent = '';
@@ -934,16 +975,18 @@
     w.append(h, inp, ok); document.body.appendChild(w); inp.focus(); inp.select(); }); }
   GV.askText = askText;
   // groups travel with the saved / synced workspace
-  GV.lgState = () => ({ groups: LG.map(g => ({ id: g.id, name: g.name, keys: g.keys, open: g.open })), grpId: l => { const g = grpOf(l); return g ? g.id : ''; } });
-  GV.lgApply = (groups, byKey) => {
+  GV.lgState = () => ({ parents: LP.map(P => ({ id: P.id, name: P.name })), groups: LG.map(g => ({ id: g.id, name: g.name, keys: g.keys, open: g.open, pid: g.pid })), grpId: l => { const g = grpOf(l); return g ? g.id : ''; } });
+  GV.lgApply = (groups, byKey, parents) => {
     if (!Array.isArray(groups)) return;
+    if (Array.isArray(parents)) { const po = new Map(LP.map(P => [P.id, P.open])); LP = parents.map(P => ({ id: P.id, name: P.name, open: po.has(P.id) ? po.get(P.id) : true })); store.set('gv_lparents', JSON.stringify(LP)); }
     const open = new Map(LG.map(g => [g.id, g.open]));
     LG = groups.map(g => Object.assign({}, g, { open: open.has(g.id) ? open.get(g.id) : g.open }));
     store.set('gv_lgroups', JSON.stringify(LG));
     allLayers().forEach(l => { if (l.saveKey && byKey && byKey.has(l.saveKey)) l._grp = byKey.get(l.saveKey) || ''; });
     renderLayers();
   };
-  GV.groupsList = () => { const all = sources.flatMap(x => x.layers); return LG.map(g => ({ name: g.name, id: g.id, layers: all.filter(l => grpOf(l) === g) })).filter(x => x.layers.length); };
+  GV.groupsList = () => { const all = sources.flatMap(x => x.layers); return LG.map(g => ({ name: g.name, id: g.id, pid: g.pid, layers: all.filter(l => grpOf(l) === g) })).filter(x => x.layers.length); };
+  GV.mainGroupsList = () => { const all = sources.flatMap(x => x.layers); return LP.map(P => ({ name: P.name, id: P.id, layers: all.filter(l => { const g = grpOf(l); return g && g.pid === P.id; }) })).filter(x => x.layers.length); };
   function applySel(l) { if (!l.leaf || !l.leaf.eachLayer) return; const v = l.noSelect ? 'none' : ''; l.leaf.eachLayer(x => { const go = y => { if (y.options && !y.eachLayer) y.options.interactive = !l.noSelect; if (y._path) y._path.style.pointerEvents = v; if (y._icon) y._icon.style.pointerEvents = v; if (y.eachLayer) y.eachLayer(go); }; go(x); }); }
   // layers locked for selection stay locked (also after closing and reopening the app) until unlocked by hand
   function noSelSet() { try { return new Set(JSON.parse(store.get('gv_nosel') || '[]')); } catch (e) { return new Set(); } }

@@ -3,7 +3,7 @@
    has added its own tiles, so new tools land in the right section automatically. */
 (function () {
   'use strict';
-  window.GV_APPV = 'v73';
+  window.GV_APPV = 'v74';
   const GV = window.GV; const { $, el } = GV;
   const CATS = [
     { id: 'flow', ic: '🚀', t: 'مسارات الشغل الكاملة', d: 'من أول الملف لحد التسليم خطوة بخطوة', m: ['من الكاد لـ GIS', 'فحص وتسليم داتا GIS'] },
@@ -172,6 +172,7 @@
     // Lists follow the width of their own panel (container queries), not the screen: shrink the layers panel on the laptop or open it
     // on a phone and the group / layer names wrap onto full lines, the group buttons drop to a row under the name, and sizes scale.
     '.sh-body{container-type:inline-size;container-name:shb}',
+    '.lpar{border:1.5px solid var(--acc,#2bb3c0);border-radius:14px;padding:6px 8px;background:rgba(43,179,192,.06)}.lpar>.src-head .src-title b{color:var(--acc,#2bb3c0)}.lpar-in{margin-inline-start:10px;padding-inline-start:8px;border-inline-start:2px solid rgba(43,179,192,.35)}.lpar-in .lgrp{margin-bottom:8px}.lp-pick{max-height:50vh;overflow:auto;margin:8px 0}',
     '.src-title b{font-size:clamp(13px,3.6cqi,15px);white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.35}.lyr-name{font-size:clamp(12.5px,3.4cqi,14.5px);white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.35}',
     '@container shb (max-width:620px){.src-head{flex-wrap:wrap;row-gap:4px}.src-head>.src-title{flex:1 1 100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.src-title b{flex:1 1 0;min-width:0;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.35}.src-head>.icon-btn{margin-inline-start:0}.lgrp>.src-head{border-bottom:1px solid var(--line);padding-bottom:6px}.lyr-name{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.35}}',
     '@container shb (max-width:400px){.src-head>.icon-btn.small{width:30px;height:30px;min-width:30px;font-size:13px;padding:0}.src-head{gap:5px}.lyr{gap:7px;padding:6px}}',

@@ -71,11 +71,11 @@
   const EXP_CRS = [['4326', 'WGS84 (درجات)'], ['32636', 'WGS84 / UTM 36N'], ['32637', 'WGS84 / UTM 37N'], ['32638', 'WGS84 / UTM 38N'], ['32639', 'WGS84 / UTM 39N'], ['32640', 'WGS84 / UTM 40N'], ['20437', 'Ain el Abd / UTM 37N'], ['20438', 'Ain el Abd / UTM 38N'], ['20439', 'Ain el Abd / UTM 39N'], ['32635', 'WGS84 / UTM 35N']];
   const FMTS = [['gdb', 'File Geodatabase (.gdb)', 'ArcGIS'], ['gpkg', 'GeoPackage', 'ArcGIS / QGIS'], ['shp', 'Shapefile', ''], ['dxf', 'كاد (DXF → DWG)', 'AutoCAD'], ['kml', 'KML', 'Google Earth'], ['kmz', 'KMZ', 'Google Earth'], ['geojson', 'GeoJSON', ''], ['csv', 'CSV', ''], ['xlsx', 'Excel بالإحداثيات (.xlsx)', 'شيت لكل طبقة'], ['landxml', 'LandXML شبكة مواسير', 'Civil 3D'], ['tab', 'MapInfo (.tab)', 'MapInfo'], ['dgn', 'MicroStation (.dgn)', 'Bentley'], ['gml', 'GML', ''], ['sqlite', 'SQLite', ''], ['gpx', 'GPX (نقاط)', 'GPS']];
   const CAD_STD = [['*STD', '★ ستاندرد الكاد (NCS + ألوان المرافق العالمية + سُمك حسب القطر + أنوتيشن هندسي)'], ['', '— زي اسم طبقة GIS —'], ['C-WATR', 'مياه C-WATR'], ['C-SSWR', 'صرف صحي C-SSWR'], ['C-STRM', 'أمطار C-STRM'], ['E-POWR', 'كهرباء E-POWR'], ['E-LITE', 'إنارة E-LITE'], ['C-COMM', 'اتصالات C-COMM'], ['C-NGAS', 'غاز C-NGAS'], ['L-IRRG', 'ري L-IRRG'], ['C-ROAD', 'طرق C-ROAD'], ['C-TOPO', 'مساحة C-TOPO']];
-  let expPre = null, expGrp = '';
+  let expPre = null, expGrp = '', expIco = '📁';
   function allLayers() { return GV.sources.flatMap(s => s.layers.filter(l => l.features.length || l.schemaFields).map(l => ({ l, s }))); }
   function selFmts() { return Array.from(document.querySelectorAll('#expFmts input')).filter(c => c.checked).map(c => c.value); }
   function openExport(pre, o) {
-    expPre = pre || null; expGrp = (o && o.grp) || '';
+    expPre = pre || null; expGrp = (o && o.grp) || ''; expIco = (o && o.icon) || '📁';
     const box = $('#expLayers'); box.textContent = '';
     const ls = allLayers();
     if (!ls.length) { GV.showMsg('افتح ملف الأول علشان تحوّله.'); return; }
@@ -92,6 +92,7 @@
     const groups = GV.groupsList ? GV.groupsList() : [];
     const bar = el('div', 'qc-filt'); const chip = (t, fn) => { const b = el('button', 'chip', t); b.type = 'button'; b.onclick = fn; bar.appendChild(b); };
     chip('الكل', () => setOnly(() => true)); chip('ولا حاجة', () => setOnly(() => false));
+    (GV.mainGroupsList ? GV.mainGroupsList() : []).forEach(P => chip('🗂 ' + P.name + ' بس', () => { const set = new Set(P.layers); setOnly(l => set.has(l)); }));
     groups.forEach(g => chip('📁 ' + g.name + ' بس', () => { const set = new Set(g.layers); setOnly(l => set.has(l)); }));
     box.appendChild(bar);
     // groups as folders: tick the folder for all its layers, or open it and tick some
@@ -116,7 +117,7 @@
     $('#expFVal').value = '';
     fillFields(); updFmtHints();
     GV.openSheet('#expSheet');
-    if (expGrp) $('#expCount').textContent = ' · 📁 ' + expGrp;
+    if (expGrp) $('#expCount').textContent = ' · ' + expIco + ' ' + expGrp;
   }
   function selLayers() { return Array.from(document.querySelectorAll('#expLayers input')).filter(c => c.checked && c._layer).map(c => c._layer); }
   function unionFields(layers) { const seen = new Set(), out = []; layers.forEach(l => GV.fieldsOf(l).forEach(k => { if (!seen.has(k)) { seen.add(k); out.push(k); } })); return out; }

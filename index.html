@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v73";
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v74";
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").then(r=>{window.GV_SWR=r}).catch(()=>{});
 const gvApply=v=>{const go=()=>location.replace(location.pathname+"?u="+v);Promise.all([window.caches?caches.keys().then(k=>Promise.all(k.map(x=>caches.delete(x)))):0,window.GV_SWR?GV_SWR.update().catch(()=>{}):0]).then(go,go)};
 const gvBar=v=>{if(document.getElementById("gvUpd")||!document.body)return;const b=document.createElement("div");b.id="gvUpd";b.textContent="🔄 فيه تحديث جديد للبرنامج — دوس هنا عشان يتحدّث";b.style.cssText="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:#1565c0;color:#fff;padding:12px 18px;border-radius:24px;font:600 15px system-ui;box-shadow:0 4px 16px #0006;cursor:pointer;direction:rtl;max-width:92vw;text-align:center";b.onclick=()=>{b.textContent="⏳ بيتحدّث...";gvApply(v)};document.body.appendChild(b)};
@@ -3539,7 +3539,27 @@ return ret;
   const KIND_AR = { point: 'نقاط', line: 'خطوط', polygon: 'مضلعات', mixed: 'مختلط', table: 'جدول' };
   // ---- layer groups: your own named folders for CAD or database layers (remembered) ----
   let LG = []; try { LG = JSON.parse(store.get('gv_lgroups') || '[]'); } catch (e) { }
-  const saveLG = () => { store.set('gv_lgroups', JSON.stringify(LG)); if (GV.onDirty) GV.onDirty(); };
+  // main groups (جروب رئيسي): a folder that holds several groups; a group points at its main group with g.pid
+  let LP = []; try { LP = JSON.parse(store.get('gv_lparents') || '[]'); } catch (e) { }
+  const saveLG = () => { LP = LP.filter(P => LG.some(g => g.pid === P.id) || P.keep); store.set('gv_lgroups', JSON.stringify(LG)); store.set('gv_lparents', JSON.stringify(LP)); if (GV.onDirty) GV.onDirty(); };
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  // small picker: tick groups to put in a main group (new or existing)
+  function pickGroups(title, pre, onOk) { let w = document.getElementById('askBox'); if (w) w.remove(); w = el('div', 'qc-rev'); w.id = 'askBox';
+    const h = el('div', 'qc-rev-h'); h.appendChild(el('b', null, title)); const x = el('button', 'icon-btn', '✕'); x.onclick = () => w.remove(); h.appendChild(x); w.appendChild(h);
+    const all = sources.flatMap(sr => sr.layers); const list = el('div', 'cklist lp-pick'); const cbs = [];
+    LG.forEach(g => { const n = all.filter(l => grpOf(l) === g).length; if (!n) return; const lab = el('label', 'ck'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = pre.indexOf(g) >= 0; cb._g = g; cbs.push(cb);
+      const P = g.pid && LP.find(q => q.id === g.pid); lab.append(cb, el('span', null, '📁 ' + g.name), el('small', 'muted', ' · ' + n + ' طبقة' + (P ? ' · جوه 🗂 ' + P.name : ''))); list.appendChild(lab); });
+    if (!cbs.length) { w.appendChild(el('p', 'muted', 'لسه مفيش جروبات. اعمل جروبات الأول (📁 جروب لكل ملف أو ☑ اختار طبقات).')); document.body.appendChild(w); return; }
+    const ok = el('button', 'chip ok', 'تمام'); ok.onclick = () => { const gs = cbs.filter(c => c.checked).map(c => c._g); if (!gs.length) return toast('علّم على جروب واحد على الأقل'); w.remove(); onOk(gs); };
+    w.append(list, ok); document.body.appendChild(w); }
+  function moveToParent(g) { let w = document.getElementById('askBox'); if (w) w.remove(); w = el('div', 'qc-rev'); w.id = 'askBox';
+    const h = el('div', 'qc-rev-h'); h.appendChild(el('b', null, 'حط «' + g.name + '» في جروب رئيسي')); const x = el('button', 'icon-btn', '✕'); x.onclick = () => w.remove(); h.appendChild(x); w.appendChild(h);
+    const go = pid => { g.pid = pid || undefined; w.remove(); saveLG(); renderLayers(); };
+    LP.forEach(P => { const b = el('button', 'chip' + (g.pid === P.id ? ' on' : ''), (g.pid === P.id ? '✓ ' : '') + '🗂 ' + P.name); b.onclick = () => go(P.id); w.appendChild(b); });
+    const nb = el('button', 'chip ok', '＋ جروب رئيسي جديد'); nb.onclick = () => { w.remove(); askText('اسم الجروب الرئيسي', '').then(v => { if (!v || !v.trim()) return; const P = { id: newId(), name: v.trim(), open: true }; LP.push(P); g.pid = P.id; saveLG(); renderLayers(); }); }; w.appendChild(nb);
+    if (g.pid) { const ob = el('button', 'chip', '⇱ طلّعه من الجروب الرئيسي'); ob.onclick = () => go(''); w.appendChild(ob); }
+    w.querySelectorAll('.chip').forEach(b => { b.style.display = 'flex'; b.style.width = '100%'; b.style.margin = '6px 0'; b.style.justifyContent = 'center'; });
+    document.body.appendChild(w); }
   let autoGrp = store.get('gv_autogrp') === '1';
   function groupPerFile(srcs) {
     let n = 0;
@@ -3602,8 +3622,9 @@ return ret;
     const bar = el('div', 'src-tools lg-bar');
     if (!lgSel) { const nb = el('button', 'chip', '☑ اختار طبقات (جروب / مسح / سيب بس)'); nb.title = 'اختار طبقات (كاد أو داتا بيز) واعملهم جروب باسمك'; nb.onclick = () => { lgSel = new Set(); renderLayers(); }; bar.appendChild(nb);
       const pf = el('button', 'chip', '📁 جروب لكل ملف'); pf.title = 'كل ملف مفتوح يبقى جروب باسمه (الطبقات اللي مش في جروب بس)'; pf.onclick = () => { const n = groupPerFile(sources.slice()); toast(n ? 'اتعمل ' + n + ' جروب' : 'كل الطبقات في جروبات بالفعل'); };
+      const mp = el('button', 'chip', '🗂 جروب رئيسي'); mp.title = 'اعمل جروب رئيسي يجمع كذا جروب جواه'; mp.onclick = () => pickGroups('🗂 جروب رئيسي جديد — علّم على الجروبات اللي جواه', [], gs => askText('اسم الجروب الرئيسي', '').then(v => { if (!v || !v.trim()) return; const P = { id: newId(), name: v.trim(), open: true }; LP.push(P); gs.forEach(g => { g.pid = P.id; }); saveLG(); renderLayers(); toast('اتعمل جروب رئيسي فيه ' + gs.length + ' جروب'); }));
       const au = el('button', 'chip' + (autoGrp ? ' on' : ''), (autoGrp ? '✓ ' : '') + 'جروب تلقائي لكل ملف أفتحه'); au.onclick = () => { autoGrp = !autoGrp; store.set('gv_autogrp', autoGrp ? '1' : '0'); renderLayers(); };
-      bar.append(pf, au); }
+      bar.append(pf, mp, au); }
     else {
       bar.title = 'كليك = طبقة · Shift+كليك = من اللي فاتت لحد هنا · Ctrl+كليك = زوّد أو شيل واحدة · Ctrl+A = الكل'; bar.appendChild(el('span', 'small', 'علّم على الطبقات (Shift للمدى · Ctrl للتعدد) (')); const nn = el('b', null, String(lgSel.size)); nn.id = 'lgN'; bar.appendChild(nn); bar.appendChild(el('span', 'small', ')'));
       const nm = el('input'); nm.placeholder = 'اسم الجروب الجديد'; nm.style.cssText = 'max-width:170px';
@@ -3618,7 +3639,7 @@ return ret;
     }
     box.appendChild(bar);
     const all = sources.flatMap(sr => sr.layers);
-    LG.forEach(g => {
+    const drawG = (g, box) => {
       const ls = all.filter(l => grpOf(l) === g); if (!ls.length && !lgSel) return;
       const sec = el('section', 'src lgrp'); const h = el('div', 'src-head'); const t = el('div', 'src-title');
       const fold = el('button', 'icon-btn small', g.open === false ? '▸' : '▾'); fold.onclick = () => { g.open = g.open === false; saveLG(); renderLayers(); };
@@ -3630,10 +3651,30 @@ return ret;
       const only = el('button', 'icon-btn small', '★'); only.title = 'سيب الجروب ده بس وامسح باقي الطبقات من الشغل'; only.onclick = () => keepOnly(ls, 'الجروب «' + g.name + '»');
       const sty = el('button', 'icon-btn small', '🎨'); sty.title = 'ليبل وألوان ورموز لكل طبقات الجروب'; sty.onclick = () => { const arr = ls.filter(x => x.leaf); arr.gName = g.name; if (arr.length) openStyle(arr[0], true, arr); };
       const shr = el('button', 'icon-btn small', '📤'); shr.title = 'صدّر الجروب كداتا بيز (GDB/GPKG) أو كاد أو KML/KMZ … وابعته لأي حد'; shr.onclick = () => { if (GV.openExport) GV.openExport(ls.slice(), { grp: g.name }); };
-      h.append(vis, zm, shr, sty, only, rn, dl); sec.appendChild(h);
+      const mv = el('button', 'icon-btn small', '🗂'); mv.title = g.pid ? 'انقله لجروب رئيسي تاني أو طلّعه' : 'حطه في جروب رئيسي'; mv.onclick = () => moveToParent(g);
+      h.append(vis, zm, shr, sty, mv, only, rn, dl); sec.appendChild(h);
       if (g.open !== false) ls.forEach(l => { const r = mkRow(l); const out = el('button', 'icon-btn small', '⇱'); out.title = 'طلّعها من الجروب'; out.onclick = () => { l._grp = ''; g.keys = g.keys.filter(k => keysOf(l).indexOf(k) < 0 || all.some(o => o !== l && o._grp === g.id && keysOf(o).indexOf(k) >= 0)); LG = LG.filter(x => x.keys.length); saveLG(); renderLayers(); }; r.querySelector('.lyr-acts').appendChild(out); sec.appendChild(r); });
       box.appendChild(sec);
+    };
+    // main groups first, each holding its groups; then the groups that are on their own
+    const lsOfP = P => all.filter(l => { const g = grpOf(l); return g && g.pid === P.id; });
+    LP.forEach(P => {
+      const gs = LG.filter(g => g.pid === P.id); const ls = lsOfP(P); if (!ls.length && !lgSel) return;
+      const sec = el('section', 'src lpar'); const h = el('div', 'src-head'); const t = el('div', 'src-title');
+      const fold = el('button', 'icon-btn small', P.open === false ? '▸' : '▾'); fold.onclick = () => { P.open = P.open === false; saveLG(); renderLayers(); };
+      t.append(fold, el('b', null, '🗂 ' + P.name), el('span', 'tag', gs.filter(g => all.some(l => grpOf(l) === g)).length + ' جروب · ' + ls.length + ' طبقة')); h.appendChild(t);
+      const vis = el('button', 'icon-btn small', ls.some(l => l.visible) ? '👁' : '◌'); vis.title = 'إظهار/إخفاء كل اللي جوه'; vis.onclick = () => { const v = !ls.some(l => l.visible); ls.forEach(l => setVis(l, v)); renderLayers(); };
+      const zm = el('button', 'icon-btn small', '⤢'); zm.title = 'زوم على الجروب الرئيسي'; zm.onclick = () => { let bb = null; ls.forEach(l => { if (l.leaf && l.visible) { const b2 = l.leaf.getBounds(); if (b2.isValid()) bb = bb ? bb.extend(b2) : L.latLngBounds(b2.getSouthWest(), b2.getNorthEast()); } }); if (bb) map.fitBounds(bb, { padding: [30, 30], maxZoom: 18 }); };
+      const shr = el('button', 'icon-btn small', '📤'); shr.title = 'صدّر كل اللي جوه الجروب الرئيسي (GDB/GPKG/كاد/KMZ …) وابعته'; shr.onclick = () => { if (GV.openExport) GV.openExport(ls.slice(), { grp: P.name, icon: '🗂' }); };
+      const add = el('button', 'icon-btn small', '＋'); add.title = 'زوّد / شيل جروبات منه'; add.onclick = () => pickGroups('🗂 ' + P.name + ' — علّم على الجروبات اللي جواه', gs, sel => { LG.forEach(g => { if (sel.indexOf(g) >= 0) g.pid = P.id; else if (g.pid === P.id) g.pid = undefined; }); saveLG(); renderLayers(); });
+      const only = el('button', 'icon-btn small', '★'); only.title = 'سيب الجروب الرئيسي ده بس وامسح باقي الطبقات من الشغل'; only.onclick = () => keepOnly(ls, 'الجروب الرئيسي «' + P.name + '»');
+      const rn = el('button', 'icon-btn small', '✎'); rn.title = 'غيّر الاسم'; rn.onclick = () => askText('اسم الجروب الرئيسي', P.name).then(v => { if (v && v.trim()) { P.name = v.trim(); saveLG(); renderLayers(); } });
+      const dl = el('button', 'icon-btn small', '✕'); dl.title = 'فك الجروب الرئيسي (الجروبات بترجع زي ما هي)'; dl.onclick = () => { LG.forEach(g => { if (g.pid === P.id) g.pid = undefined; }); LP = LP.filter(x => x !== P); saveLG(); renderLayers(); };
+      h.append(vis, zm, shr, add, only, rn, dl); sec.appendChild(h);
+      if (P.open !== false) { const inner = el('div', 'lpar-in'); gs.forEach(g => drawG(g, inner)); sec.appendChild(inner); }
+      box.appendChild(sec);
     });
+    LG.forEach(g => { if (!g.pid || !LP.some(P => P.id === g.pid)) drawG(g, box); });
   }
   function renderLayers() {
     const box = $('#layerList'); box.textContent = '';
@@ -3691,16 +3732,18 @@ return ret;
     w.append(h, inp, ok); document.body.appendChild(w); inp.focus(); inp.select(); }); }
   GV.askText = askText;
   // groups travel with the saved / synced workspace
-  GV.lgState = () => ({ groups: LG.map(g => ({ id: g.id, name: g.name, keys: g.keys, open: g.open })), grpId: l => { const g = grpOf(l); return g ? g.id : ''; } });
-  GV.lgApply = (groups, byKey) => {
+  GV.lgState = () => ({ parents: LP.map(P => ({ id: P.id, name: P.name })), groups: LG.map(g => ({ id: g.id, name: g.name, keys: g.keys, open: g.open, pid: g.pid })), grpId: l => { const g = grpOf(l); return g ? g.id : ''; } });
+  GV.lgApply = (groups, byKey, parents) => {
     if (!Array.isArray(groups)) return;
+    if (Array.isArray(parents)) { const po = new Map(LP.map(P => [P.id, P.open])); LP = parents.map(P => ({ id: P.id, name: P.name, open: po.has(P.id) ? po.get(P.id) : true })); store.set('gv_lparents', JSON.stringify(LP)); }
     const open = new Map(LG.map(g => [g.id, g.open]));
     LG = groups.map(g => Object.assign({}, g, { open: open.has(g.id) ? open.get(g.id) : g.open }));
     store.set('gv_lgroups', JSON.stringify(LG));
     allLayers().forEach(l => { if (l.saveKey && byKey && byKey.has(l.saveKey)) l._grp = byKey.get(l.saveKey) || ''; });
     renderLayers();
   };
-  GV.groupsList = () => { const all = sources.flatMap(x => x.layers); return LG.map(g => ({ name: g.name, id: g.id, layers: all.filter(l => grpOf(l) === g) })).filter(x => x.layers.length); };
+  GV.groupsList = () => { const all = sources.flatMap(x => x.layers); return LG.map(g => ({ name: g.name, id: g.id, pid: g.pid, layers: all.filter(l => grpOf(l) === g) })).filter(x => x.layers.length); };
+  GV.mainGroupsList = () => { const all = sources.flatMap(x => x.layers); return LP.map(P => ({ name: P.name, id: P.id, layers: all.filter(l => { const g = grpOf(l); return g && g.pid === P.id; }) })).filter(x => x.layers.length); };
   function applySel(l) { if (!l.leaf || !l.leaf.eachLayer) return; const v = l.noSelect ? 'none' : ''; l.leaf.eachLayer(x => { const go = y => { if (y.options && !y.eachLayer) y.options.interactive = !l.noSelect; if (y._path) y._path.style.pointerEvents = v; if (y._icon) y._icon.style.pointerEvents = v; if (y.eachLayer) y.eachLayer(go); }; go(x); }); }
   // layers locked for selection stay locked (also after closing and reopening the app) until unlocked by hand
   function noSelSet() { try { return new Set(JSON.parse(store.get('gv_nosel') || '[]')); } catch (e) { return new Set(); } }
@@ -4284,11 +4327,11 @@ return ret;
   const EXP_CRS = [['4326', 'WGS84 (درجات)'], ['32636', 'WGS84 / UTM 36N'], ['32637', 'WGS84 / UTM 37N'], ['32638', 'WGS84 / UTM 38N'], ['32639', 'WGS84 / UTM 39N'], ['32640', 'WGS84 / UTM 40N'], ['20437', 'Ain el Abd / UTM 37N'], ['20438', 'Ain el Abd / UTM 38N'], ['20439', 'Ain el Abd / UTM 39N'], ['32635', 'WGS84 / UTM 35N']];
   const FMTS = [['gdb', 'File Geodatabase (.gdb)', 'ArcGIS'], ['gpkg', 'GeoPackage', 'ArcGIS / QGIS'], ['shp', 'Shapefile', ''], ['dxf', 'كاد (DXF → DWG)', 'AutoCAD'], ['kml', 'KML', 'Google Earth'], ['kmz', 'KMZ', 'Google Earth'], ['geojson', 'GeoJSON', ''], ['csv', 'CSV', ''], ['xlsx', 'Excel بالإحداثيات (.xlsx)', 'شيت لكل طبقة'], ['landxml', 'LandXML شبكة مواسير', 'Civil 3D'], ['tab', 'MapInfo (.tab)', 'MapInfo'], ['dgn', 'MicroStation (.dgn)', 'Bentley'], ['gml', 'GML', ''], ['sqlite', 'SQLite', ''], ['gpx', 'GPX (نقاط)', 'GPS']];
   const CAD_STD = [['*STD', '★ ستاندرد الكاد (NCS + ألوان المرافق العالمية + سُمك حسب القطر + أنوتيشن هندسي)'], ['', '— زي اسم طبقة GIS —'], ['C-WATR', 'مياه C-WATR'], ['C-SSWR', 'صرف صحي C-SSWR'], ['C-STRM', 'أمطار C-STRM'], ['E-POWR', 'كهرباء E-POWR'], ['E-LITE', 'إنارة E-LITE'], ['C-COMM', 'اتصالات C-COMM'], ['C-NGAS', 'غاز C-NGAS'], ['L-IRRG', 'ري L-IRRG'], ['C-ROAD', 'طرق C-ROAD'], ['C-TOPO', 'مساحة C-TOPO']];
-  let expPre = null, expGrp = '';
+  let expPre = null, expGrp = '', expIco = '📁';
   function allLayers() { return GV.sources.flatMap(s => s.layers.filter(l => l.features.length || l.schemaFields).map(l => ({ l, s }))); }
   function selFmts() { return Array.from(document.querySelectorAll('#expFmts input')).filter(c => c.checked).map(c => c.value); }
   function openExport(pre, o) {
-    expPre = pre || null; expGrp = (o && o.grp) || '';
+    expPre = pre || null; expGrp = (o && o.grp) || ''; expIco = (o && o.icon) || '📁';
     const box = $('#expLayers'); box.textContent = '';
     const ls = allLayers();
     if (!ls.length) { GV.showMsg('افتح ملف الأول علشان تحوّله.'); return; }
@@ -4305,6 +4348,7 @@ return ret;
     const groups = GV.groupsList ? GV.groupsList() : [];
     const bar = el('div', 'qc-filt'); const chip = (t, fn) => { const b = el('button', 'chip', t); b.type = 'button'; b.onclick = fn; bar.appendChild(b); };
     chip('الكل', () => setOnly(() => true)); chip('ولا حاجة', () => setOnly(() => false));
+    (GV.mainGroupsList ? GV.mainGroupsList() : []).forEach(P => chip('🗂 ' + P.name + ' بس', () => { const set = new Set(P.layers); setOnly(l => set.has(l)); }));
     groups.forEach(g => chip('📁 ' + g.name + ' بس', () => { const set = new Set(g.layers); setOnly(l => set.has(l)); }));
     box.appendChild(bar);
     // groups as folders: tick the folder for all its layers, or open it and tick some
@@ -4329,7 +4373,7 @@ return ret;
     $('#expFVal').value = '';
     fillFields(); updFmtHints();
     GV.openSheet('#expSheet');
-    if (expGrp) $('#expCount').textContent = ' · 📁 ' + expGrp;
+    if (expGrp) $('#expCount').textContent = ' · ' + expIco + ' ' + expGrp;
   }
   function selLayers() { return Array.from(document.querySelectorAll('#expLayers input')).filter(c => c.checked && c._layer).map(c => c._layer); }
   function unionFields(layers) { const seen = new Set(), out = []; layers.forEach(l => GV.fieldsOf(l).forEach(k => { if (!seen.has(k)) { seen.add(k); out.push(k); } })); return out; }
@@ -8888,7 +8932,7 @@ return ret;
     const c = GV.map.getCenter();
     const lg = GV.lgState ? GV.lgState() : null;
     if (lg) layers.forEach(m => { const l = GV.sources.flatMap(s => s.layers).find(x => x.saveKey === m.key); m.grp = l ? lg.grpId(l) : ''; });
-    return { v: VER, savedAt: new Date().toISOString(), view: { lat: c.lat, lng: c.lng, z: GV.map.getZoom() }, base: GV.getBase(), layers, groups: lg ? lg.groups.map(g => ({ id: g.id, name: g.name, keys: g.keys })) : undefined, services: GV.svcState ? GV.svcState() : undefined, projects: GV.projState ? GV.projState() : undefined };
+    return { v: VER, savedAt: new Date().toISOString(), view: { lat: c.lat, lng: c.lng, z: GV.map.getZoom() }, base: GV.getBase(), layers, groups: lg ? lg.groups.map(g => ({ id: g.id, name: g.name, keys: g.keys, pid: g.pid })) : undefined, gparents: lg ? lg.parents : undefined, services: GV.svcState ? GV.svcState() : undefined, projects: GV.projState ? GV.projState() : undefined };
   }
   function layerData(l) {
     return JSON.stringify(l.features.map(f => { const o = { p: f.properties || {}, g: f.geometry || null }; if (f._color) o.c = f._color; if (f._sym) o.s = 1; if (f._ins) o.i = f._ins; return o; }));
@@ -8982,7 +9026,7 @@ return ret;
     GV.sources.filter(s => s.isCopy && s.origName).forEach(c => { const o = GV.sources.find(x => x.name === c.origName && !x.isCopy); if (o) { o.copyRef = c; o.isOrig = true; } }); GV.renderLayers();
     if (snap.services && GV.svcApply) GV.svcApply(snap.services);
     if (snap.projects && GV.projApply) GV.projApply(snap.projects);
-    if (snap.groups && GV.lgApply) GV.lgApply(snap.groups, new Map(snap.layers.map(m => [m.key, m.grp || ''])));
+    if (snap.groups && GV.lgApply) GV.lgApply(snap.groups, new Map(snap.layers.map(m => [m.key, m.grp || ''])), snap.gparents);
     if (snap.base) GV.setBase(snap.base);
     if (snap.view) GV.map.setView([snap.view.lat, snap.view.lng], snap.view.z, { animate: false });
     GV.refreshLabels();
@@ -16397,7 +16441,7 @@ three/build/three.module.js:
    has added its own tiles, so new tools land in the right section automatically. */
 (function () {
   'use strict';
-  window.GV_APPV = 'v73';
+  window.GV_APPV = 'v74';
   const GV = window.GV; const { $, el } = GV;
   const CATS = [
     { id: 'flow', ic: '🚀', t: 'مسارات الشغل الكاملة', d: 'من أول الملف لحد التسليم خطوة بخطوة', m: ['من الكاد لـ GIS', 'فحص وتسليم داتا GIS'] },
@@ -16566,6 +16610,7 @@ three/build/three.module.js:
     // Lists follow the width of their own panel (container queries), not the screen: shrink the layers panel on the laptop or open it
     // on a phone and the group / layer names wrap onto full lines, the group buttons drop to a row under the name, and sizes scale.
     '.sh-body{container-type:inline-size;container-name:shb}',
+    '.lpar{border:1.5px solid var(--acc,#2bb3c0);border-radius:14px;padding:6px 8px;background:rgba(43,179,192,.06)}.lpar>.src-head .src-title b{color:var(--acc,#2bb3c0)}.lpar-in{margin-inline-start:10px;padding-inline-start:8px;border-inline-start:2px solid rgba(43,179,192,.35)}.lpar-in .lgrp{margin-bottom:8px}.lp-pick{max-height:50vh;overflow:auto;margin:8px 0}',
     '.src-title b{font-size:clamp(13px,3.6cqi,15px);white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.35}.lyr-name{font-size:clamp(12.5px,3.4cqi,14.5px);white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.35}',
     '@container shb (max-width:620px){.src-head{flex-wrap:wrap;row-gap:4px}.src-head>.src-title{flex:1 1 100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.src-title b{flex:1 1 0;min-width:0;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.35}.src-head>.icon-btn{margin-inline-start:0}.lgrp>.src-head{border-bottom:1px solid var(--line);padding-bottom:6px}.lyr-name{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.35}}',
     '@container shb (max-width:400px){.src-head>.icon-btn.small{width:30px;height:30px;min-width:30px;font-size:13px;padding:0}.src-head{gap:5px}.lyr{gap:7px;padding:6px}}',
