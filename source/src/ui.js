@@ -3,7 +3,7 @@
    has added its own tiles, so new tools land in the right section automatically. */
 (function () {
   'use strict';
-  window.GV_APPV = 'v72';
+  window.GV_APPV = 'v73';
   const GV = window.GV; const { $, el } = GV;
   const CATS = [
     { id: 'flow', ic: '🚀', t: 'مسارات الشغل الكاملة', d: 'من أول الملف لحد التسليم خطوة بخطوة', m: ['من الكاد لـ GIS', 'فحص وتسليم داتا GIS'] },
@@ -169,9 +169,12 @@
     ' .rb-b{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:64px;max-width:96px;padding:4px 6px;border-radius:8px;color:#dbe9ec}.rb-b span{font-size:20px;line-height:1}.rb-b small{font-size:11.5px;line-height:1.2;text-align:center}.rb-b.big span{font-size:26px}.rb-b:hover{background:rgba(43,179,190,.16)}.rb-b:active{background:rgba(43,179,190,.3)}',
     ' body.rb-on .top{display:none}body.rb-on .fab-col{top:calc(var(--rbh) + 12px)}body.rb-on .open-bar.dock{display:none}',
     ' body.rb-on .sheet:not(.dock){top:calc(var(--rbh) + 12px)}body.rb-on .sheet.dock{max-height:calc(100vh - var(--rbh) - 24px)}body.rb-on #layerSheet{top:calc(var(--rbh) + 12px)}body.rb-on .empty{padding-top:calc(var(--rbh) + 28px)}}',
-    // phones: a group / file name gets its own full line and wraps instead of being cut to "…"; its buttons go under it
-    '.gv-share{position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}.gv-share-card{background:var(--panel,#17201f);color:var(--ink,#e8eeee);border:1px solid var(--line,#2c3a39);border-radius:16px;padding:18px;width:min(380px,100%);display:flex;flex-direction:column;gap:9px;box-shadow:0 20px 50px rgba(0,0,0,.5)}.gv-share-card .chip,.gv-share-card .open-btn{width:100%;justify-content:center;padding:11px}.gv-share-t{font-size:17px}.gv-share-n{word-break:break-all;font-weight:600;direction:ltr;text-align:start}.gv-share-h{line-height:1.7}.gv-share-h b[dir]{word-break:break-all}',
-    '@media (max-width:760px){.src-head{flex-wrap:wrap;row-gap:4px}.src-head>.src-title{flex:1 1 100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.src-title b{flex:1 1 0;min-width:0;white-space:normal;overflow:visible;text-overflow:clip;word-break:break-word;line-height:1.35;font-size:14.5px}.src-head>.icon-btn{margin-inline-start:0}.lgrp>.src-head{border-bottom:1px solid var(--line);padding-bottom:6px}}',
+    // Lists follow the width of their own panel (container queries), not the screen: shrink the layers panel on the laptop or open it
+    // on a phone and the group / layer names wrap onto full lines, the group buttons drop to a row under the name, and sizes scale.
+    '.sh-body{container-type:inline-size;container-name:shb}',
+    '.src-title b{font-size:clamp(13px,3.6cqi,15px);white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.35}.lyr-name{font-size:clamp(12.5px,3.4cqi,14.5px);white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.35}',
+    '@container shb (max-width:620px){.src-head{flex-wrap:wrap;row-gap:4px}.src-head>.src-title{flex:1 1 100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.src-title b{flex:1 1 0;min-width:0;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.35}.src-head>.icon-btn{margin-inline-start:0}.lgrp>.src-head{border-bottom:1px solid var(--line);padding-bottom:6px}.lyr-name{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.35}}',
+    '@container shb (max-width:400px){.src-head>.icon-btn.small{width:30px;height:30px;min-width:30px;font-size:13px;padding:0}.src-head{gap:5px}.lyr{gap:7px;padding:6px}}',
     '@media (max-width:600px){.tl-hub{grid-template-columns:1fr 1fr;gap:8px}.tl-card{padding:11px}}',
     '@media (max-width:600px){.tl-grid{grid-template-columns:1fr 1fr;gap:6px;padding:0 8px 8px}.tool.tl-tile{grid-template-columns:1fr;grid-template-rows:auto auto auto;padding:9px;min-height:0}.tool.tl-tile>span{grid-row:auto;width:32px;height:32px;font-size:17px}.tool.tl-tile>small{-webkit-line-clamp:2}}'
   ].join('');
