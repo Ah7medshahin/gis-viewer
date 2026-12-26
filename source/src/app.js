@@ -872,7 +872,8 @@
       const dl = el('button', 'icon-btn small', '✕'); dl.title = 'فك الجروب (الطبقات بترجع مكانها)'; dl.onclick = () => { all.forEach(o => { if (o._grp === g.id) o._grp = ''; }); LG = LG.filter(x => x !== g); saveLG(); renderLayers(); };
       const only = el('button', 'icon-btn small', '★'); only.title = 'سيب الجروب ده بس وامسح باقي الطبقات من الشغل'; only.onclick = () => keepOnly(ls, 'الجروب «' + g.name + '»');
       const sty = el('button', 'icon-btn small', '🎨'); sty.title = 'ليبل وألوان ورموز لكل طبقات الجروب'; sty.onclick = () => { const arr = ls.filter(x => x.leaf); arr.gName = g.name; if (arr.length) openStyle(arr[0], true, arr); };
-      h.append(vis, zm, sty, only, rn, dl); sec.appendChild(h);
+      const shr = el('button', 'icon-btn small', '📤'); shr.title = 'صدّر الجروب كداتا بيز (GDB/GPKG) أو كاد أو KML/KMZ … وابعته لأي حد'; shr.onclick = () => { if (GV.openExport) GV.openExport(ls.slice(), { grp: g.name }); };
+      h.append(vis, zm, shr, sty, only, rn, dl); sec.appendChild(h);
       if (g.open !== false) ls.forEach(l => { const r = mkRow(l); const out = el('button', 'icon-btn small', '⇱'); out.title = 'طلّعها من الجروب'; out.onclick = () => { l._grp = ''; g.keys = g.keys.filter(k => keysOf(l).indexOf(k) < 0 || all.some(o => o !== l && o._grp === g.id && keysOf(o).indexOf(k) >= 0)); LG = LG.filter(x => x.keys.length); saveLG(); renderLayers(); }; r.querySelector('.lyr-acts').appendChild(out); sec.appendChild(r); });
       box.appendChild(sec);
     });

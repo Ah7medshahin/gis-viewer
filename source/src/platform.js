@@ -28,15 +28,47 @@
     GV.toast('اتحفظ: ' + filename);
   }
 
+  // Share a ready file to WhatsApp / mail / Drive … through the phone's share sheet.
+  // The file is built first, then a button asks for the tap, because the share sheet only opens straight after a tap.
+  // Formats the phone may not accept as-is (gdb, dxf, gpkg …) go out zipped, which every app accepts.
+  const SHARE_RAW = new Set(['zip', 'kml', 'kmz', 'csv', 'geojson', 'json', 'xlsx', 'pdf', 'png', 'jpg', 'txt', 'xml', 'gpx']);
+  async function shareFile(filename, data) {
+    let ext = filename.split('.').pop().toLowerCase();
+    if (!SHARE_RAW.has(ext)) { const z = new JSZip(); z.file(filename, data); data = await z.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }); filename += '.zip'; ext = 'zip'; }
+    const MIME = { zip: 'application/zip', kml: 'application/vnd.google-earth.kml+xml', kmz: 'application/vnd.google-earth.kmz', csv: 'text/csv', geojson: 'application/geo+json', json: 'application/json', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', txt: 'text/plain', xml: 'application/xml', gpx: 'application/gpx+xml' };
+    let file = null; try { file = new File([data], filename, { type: MIME[ext] || 'application/octet-stream' }); } catch (e) { }
+    const canShare = !!(file && navigator.canShare && navigator.share && (() => { try { return navigator.canShare({ files: [file] }); } catch (e) { return false; } })());
+    const old = document.getElementById('gvShare'); if (old) old.remove();
+    const ov = el('div', 'gv-share'); ov.id = 'gvShare';
+    const card = el('div', 'gv-share-card');
+    const kb = data.length > 1048576 ? (data.length / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(data.length / 1024)) + ' KB';
+    card.append(el('b', 'gv-share-t', '📤 الملف جاهز'), el('div', 'gv-share-n', filename), el('div', 'muted small', kb));
+    const close = () => ov.remove();
+    const btn = (t, cls, fn) => { const b = el('button', cls, t); b.type = 'button'; b.onclick = fn; card.appendChild(b); return b; };
+    if (canShare) btn('📤 ابعته (واتساب / إيميل / درايف …)', 'open-btn gv-share-go', async () => {
+      try { await navigator.share({ files: [file], title: filename, text: filename }); close(); }
+      catch (e) { if (e && e.name === 'AbortError') return; GV.showMsg('الموبايل رفض المشاركة: ' + (e.message || e) + '\nنزّل الملف وابعته من واتساب ← 📎 ← مستند.'); }
+    });
+    btn('⬇ نزّله على الجهاز', 'chip', async () => { await saveFile(filename, data); });
+    if (!canShare) {
+      card.appendChild(el('div', 'muted small gv-share-h', 'المتصفح ده مش بيسمح يبعت الملف لأبلكيشن تاني مباشرة (بيحصل على اللابتوب أو جوه صفحة Claude). نزّله، وبعدين من واتساب: 📎 ← مستند ← اختار الملف. على الموبايل افتح نسخة GitHub وهتلاقي زرار الإرسال المباشر.'));
+      btn('💬 افتح واتساب', 'chip', () => { window.open('https://wa.me/?text=' + encodeURIComponent('هبعتلك ملف: ' + filename), '_blank'); });
+    }
+    btn('إغلاق', 'chip', close);
+    ov.onclick = e => { if (e.target === ov) close(); };
+    ov.appendChild(card); document.body.appendChild(ov);
+  }
+  GV.shareFile = shareFile;
+
   /* ================= export / convert ================= */
   const EXP_CRS = [['4326', 'WGS84 (درجات)'], ['32636', 'WGS84 / UTM 36N'], ['32637', 'WGS84 / UTM 37N'], ['32638', 'WGS84 / UTM 38N'], ['32639', 'WGS84 / UTM 39N'], ['32640', 'WGS84 / UTM 40N'], ['20437', 'Ain el Abd / UTM 37N'], ['20438', 'Ain el Abd / UTM 38N'], ['20439', 'Ain el Abd / UTM 39N'], ['32635', 'WGS84 / UTM 35N']];
   const FMTS = [['gdb', 'File Geodatabase (.gdb)', 'ArcGIS'], ['gpkg', 'GeoPackage', 'ArcGIS / QGIS'], ['shp', 'Shapefile', ''], ['dxf', 'كاد (DXF → DWG)', 'AutoCAD'], ['kml', 'KML', 'Google Earth'], ['kmz', 'KMZ', 'Google Earth'], ['geojson', 'GeoJSON', ''], ['csv', 'CSV', ''], ['xlsx', 'Excel بالإحداثيات (.xlsx)', 'شيت لكل طبقة'], ['landxml', 'LandXML شبكة مواسير', 'Civil 3D'], ['tab', 'MapInfo (.tab)', 'MapInfo'], ['dgn', 'MicroStation (.dgn)', 'Bentley'], ['gml', 'GML', ''], ['sqlite', 'SQLite', ''], ['gpx', 'GPX (نقاط)', 'GPS']];
   const CAD_STD = [['*STD', '★ ستاندرد الكاد (NCS + ألوان المرافق العالمية + سُمك حسب القطر + أنوتيشن هندسي)'], ['', '— زي اسم طبقة GIS —'], ['C-WATR', 'مياه C-WATR'], ['C-SSWR', 'صرف صحي C-SSWR'], ['C-STRM', 'أمطار C-STRM'], ['E-POWR', 'كهرباء E-POWR'], ['E-LITE', 'إنارة E-LITE'], ['C-COMM', 'اتصالات C-COMM'], ['C-NGAS', 'غاز C-NGAS'], ['L-IRRG', 'ري L-IRRG'], ['C-ROAD', 'طرق C-ROAD'], ['C-TOPO', 'مساحة C-TOPO']];
-  let expPre = null;
+  let expPre = null, expGrp = '';
   function allLayers() { return GV.sources.flatMap(s => s.layers.filter(l => l.features.length || l.schemaFields).map(l => ({ l, s }))); }
   function selFmts() { return Array.from(document.querySelectorAll('#expFmts input')).filter(c => c.checked).map(c => c.value); }
-  function openExport(pre) {
-    expPre = pre || null;
+  function openExport(pre, o) {
+    expPre = pre || null; expGrp = (o && o.grp) || '';
     const box = $('#expLayers'); box.textContent = '';
     const ls = allLayers();
     if (!ls.length) { GV.showMsg('افتح ملف الأول علشان تحوّله.'); return; }
@@ -77,6 +109,7 @@
     $('#expFVal').value = '';
     fillFields(); updFmtHints();
     GV.openSheet('#expSheet');
+    if (expGrp) $('#expCount').textContent = ' · 📁 ' + expGrp;
   }
   function selLayers() { return Array.from(document.querySelectorAll('#expLayers input')).filter(c => c.checked && c._layer).map(c => c._layer); }
   function unionFields(layers) { const seen = new Set(), out = []; layers.forEach(l => GV.fieldsOf(l).forEach(k => { if (!seen.has(k)) { seen.add(k); out.push(k); } })); return out; }
@@ -224,7 +257,8 @@
     }
     return { out, epsg, wkt };
   }
-  async function doExport() {
+  async function doExport(share) {
+    share = share === true;
     const layers = selLayers();
     if (!layers.length) return GV.toast('اختار طبقة واحدة على الأقل');
     const fmts = selFmts(); if (!fmts.length) return GV.toast('اختار صيغة واحدة على الأقل');
@@ -241,7 +275,7 @@
       const first = get(fmts.every(f => f === 'kml' || f === 'kmz') ? '4326' : crsSel);
       const total = first.out.reduce((a, l) => a + l.features.length, 0);
       if (!total) throw new Error('مفيش عناصر طلعت بعد الفلتر.');
-      const base = first.out.length === 1 ? Writers.safeName(first.out[0].name) : Writers.safeName(((layers[0] && layers[0].src && layers[0].src.name) || 'export').replace(/^مخرجات:\s*/, '').replace(/\.(gdb|zip|dwg|dxf)$/i, '')) || 'export';
+      const base = expGrp && first.out.length > 1 ? (Writers.safeName(expGrp) || 'export') : first.out.length === 1 ? Writers.safeName(first.out[0].name) : Writers.safeName(((layers[0] && layers[0].src && layers[0].src.name) || 'export').replace(/^مخرجات:\s*/, '').replace(/\.(gdb|zip|dwg|dxf)$/i, '')) || 'export';
       const files = []; const multi = fmts.length > 1; const pre = f => multi ? f + '/' : '';
       for (const fmt of fmts) {
         $('#busyText').textContent = 'بحوّل لـ ' + (FMTS.find(x => x[0] === fmt) || [0, fmt])[1] + '…'; await new Promise(r => setTimeout(r, 20));
@@ -282,8 +316,9 @@
         if (fmt === 'gdb') { $('#busyText').textContent = 'بحمّل محرك GDAL…'; const g = await toGDB(out, epsg, wkt, base, multi); g.forEach(f => files.push({ name: f.name, data: f.data, raw: f.raw })); }
       }
       $('#busy').classList.remove('show');
-      if (files.length === 1) await saveFile(files[0].name.split('/').pop(), files[0].data);
-      else { const z = new JSZip(); files.forEach(f => { if (f.raw) f.raw.forEach(r => z.file(r.name, r.data)); else z.file(f.name, f.data); }); await saveFile(base + '_' + (multi ? 'export' : fmts[0]) + '.zip', await z.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })); }
+      const SV = share ? shareFile : saveFile;
+      if (files.length === 1) await SV(files[0].name.split('/').pop(), files[0].data);
+      else { const z = new JSZip(); files.forEach(f => { if (f.raw) f.raw.forEach(r => z.file(r.name, r.data)); else z.file(f.name, f.data); }); await SV(base + '_' + (multi ? 'export' : fmts[0]) + '.zip', await z.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })); }
     } catch (e) { GV.showMsg('حصلت مشكلة في التحويل:\n' + (e.message || e)); }
     finally { $('#busy').classList.remove('show'); }
   }
@@ -375,7 +410,8 @@
   GV.getGdal = getGdal; GV.toGDB = toGDB; GV.toOGR = toOGR;
 
   $('#btnExport').addEventListener('click', () => openExport());
-  $('#expGo').addEventListener('click', doExport);
+  $('#expGo').addEventListener('click', () => doExport(false));
+  $('#expShare').addEventListener('click', () => doExport(true));
   { const m = GV.store.get('gv_kmlmode'); if (m) { $('#kmlOne').checked = /one/.test(m); $('#kmlSplit').checked = /split/.test(m); } }
   $('#expAll').addEventListener('click', () => { document.querySelectorAll('#expFields input').forEach(c => c.checked = true); });
   $('#expNone').addEventListener('click', () => { document.querySelectorAll('#expFields input').forEach(c => c.checked = false); });
