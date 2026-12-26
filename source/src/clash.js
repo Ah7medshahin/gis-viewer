@@ -12,14 +12,14 @@
   const NETS = ['water', 'sewer', 'storm', 'irrig', 'power', 'light', 'tele', 'gas'];
   const STAGE = { design: 'تصميم', shop: 'شوب دروينج', asbuilt: 'منفذ (As-built)' };
   // GIS template prefixes (W_MAINLINE, WW_MANHOLE, E_CABLE, SW_…) decide first, so a name never falls into another network by accident
-  const discStrong = n => { const b = String(n || '').split(/[\\/]/).pop().trim(); if (/^(ww|ss|swr)[_\-\s]/i.test(b)) return 'sewer'; if (/^(sw|sd|storm)[_\-\s]/i.test(b)) return 'storm'; if (/^(w|wtr|wat|wm)[_\-\s]/i.test(b)) return 'water'; if (/^(e|el|elec|lv|mv)[_\-\s]/i.test(b)) return 'power'; if (/^(t|tel|stc)[_\-\s]/i.test(b)) return 'tele'; if (/^(irr|ri|tse)[_\-\s]/i.test(b)) return 'irrig'; return null; };
+  const discStrong = n => { const b = String(n || '').split(/[\\/]/).pop().trim(); if (/^(ww|ss|swr)[_\-\s]/i.test(b)) return 'sewer'; if (/^(sw|sd|storm)[_\-\s]/i.test(b) || /^stw/i.test(b)) return 'storm'; if (/^(w|wtr|wat|wm)[_\-\s]/i.test(b)) return 'water'; if (/^(e|el|elec|lv|mv)[_\-\s]/i.test(b)) return 'power'; if (/^(t|tel|stc)[_\-\s]/i.test(b)) return 'tele'; if (/^(irr|ri|tse)[_\-\s]/i.test(b)) return 'irrig'; return null; };
   const discOf = n => { n = String(n || '');
     // GIS template prefixes first (W_MAINLINE, WW_MANHOLE, E_CABLE, SW_…) so a name never falls into another network by accident
     { const st = discStrong(n); if (st) return st; }
     if (/kerb|curb|بلدور|رصيف|sidewalk|edge.?of|road.?edge/i.test(n)) return 'kerb';
     if (/landscap|planting|تشجير|لاند|green.?area|softscape|grass|tree/i.test(n)) return 'land';
     if (/build|plot|parcel|\blot\b|مبنى|مباني|قطع|عقار|villa|فيلا|fence|سور|house/i.test(n)) return 'bld';
-    if (/storm|rain|سيول|امطار|أمطار|catch|culvert|\bsw[_-]|drain/i.test(n)) return 'storm';
+    if (/storm|rain|سيول|امطار|أمطار|catch|culvert|\bsw[_-]|\bstw|drain/i.test(n)) return 'storm';
     if (/sewer|waste|ww[_-]|ss[_-]|swr|صرف|foul|gravity|manhole|inspection/i.test(n)) return 'sewer';
     if (/irrig|\bri\b|ري |tse|treated/i.test(n)) return 'irrig';
     if (/light|lt[_-]|إنارة|انارة|pole|عمود/i.test(n)) return 'light';
