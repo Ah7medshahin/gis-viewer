@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v79";
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v80";
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").then(r=>{window.GV_SWR=r}).catch(()=>{});
 const gvApply=v=>{const go=()=>location.replace(location.pathname+"?u="+v);Promise.all([window.caches?caches.keys().then(k=>Promise.all(k.map(x=>caches.delete(x)))):0,window.GV_SWR?GV_SWR.update().catch(()=>{}):0]).then(go,go)};
 const gvBar=v=>{if(document.getElementById("gvUpd")||!document.body)return;const b=document.createElement("div");b.id="gvUpd";b.textContent="🔄 فيه تحديث جديد للبرنامج — دوس هنا عشان يتحدّث";b.style.cssText="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:#1565c0;color:#fff;padding:12px 18px;border-radius:24px;font:600 15px system-ui;box-shadow:0 4px 16px #0006;cursor:pointer;direction:rtl;max-width:92vw;text-align:center";b.onclick=()=>{b.textContent="⏳ بيتحدّث...";gvApply(v)};document.body.appendChild(b)};
@@ -15639,7 +15639,15 @@ three/build/three.module.js:
     const gls = []; layers.forEach(l => l.features.slice(0, 3000).forEach(f => { const p = f.properties || {}; [pick(p, RE.gl), pick(p, RE.sg), pick(p, RE.eg)].forEach(v => { if (v != null && v > -500 && v < 9000 && v !== 0) gls.push(v); }); }));
     if (surf) for (let i = 0; i < 9; i++) { const v = surf.sample(x0 + (x1 - x0) * (i % 3 + 0.5) / 3, y0 + (y1 - y0) * (Math.floor(i / 3) + 0.5) / 3); if (v != null) gls.push(v); }
     gls.sort((a, b) => a - b); const datum = gls.length ? gls[Math.floor(gls.length / 2)] : null;
-    const groundAt = (lon, lat, fb) => { if (surf && datum != null) { const v = surf.sample(lon, lat); if (v != null) return v - datum; } return fb != null && datum != null ? fb - datum : 0; };
+    // levels written on manholes / chambers / any point (cover = natural ground, invert = bottom): pipes without their own ground or invert fields take them from here
+    const MHP = []; const MHB = new Map(), MB = 30;
+    if (datum != null) layers.forEach(l => l.features.forEach(f => { const g = f.wgs && f.wgs.geometry; if (!g || g.type !== 'Point') return; const p = f.properties || {}; let gl0 = pick(p, RE.gl), il0 = pick(p, RE.il); const dp0 = pick(p, RE.depth);
+      const ok = v => v != null && v > datum - 25 && v < datum + 10; if (!ok(gl0)) gl0 = null; if (!ok(il0)) il0 = null; if (il0 == null && gl0 != null && dp0 != null && dp0 > 0 && dp0 < 15) il0 = gl0 - dp0; if (gl0 == null && il0 == null) return;
+      const xz = XZ(g.coordinates); const o = { x: xz[0], z: xz[1], gl: gl0, il: il0, d: discL(l) }; MHP.push(o); const k = Math.floor(xz[0] / MB) + ',' + Math.floor(xz[1] / MB); (MHB.get(k) || MHB.set(k, []).get(k)).push(o); }));
+    const mhNear = (x, z, d, lim) => { let b = null; const bi = Math.floor(x / MB), bj = Math.floor(z / MB); for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) (MHB.get((bi + a) + ',' + (bj + c)) || []).forEach(o => { if (d && o.d !== d) return; const dd = Math.hypot(o.x - x, o.z - z); if (dd < lim && (!b || dd < b.dd)) b = Object.assign({ dd }, o); }); return b; };
+    const glIDW = (x, z) => { if (!MHP.length) return null; const bi = Math.floor(x / MB), bj = Math.floor(z / MB); let c2 = []; for (let r = 0; r < 12 && c2.length < 6; r++) { c2 = []; for (let a = -r; a <= r; a++) for (let c = -r; c <= r; c++) (MHB.get((bi + a) + ',' + (bj + c)) || []).forEach(o => { if (o.gl != null) c2.push(o); }); }
+      if (!c2.length) return null; const n = c2.map(o => [Math.hypot(o.x - x, o.z - z), o.gl]).sort((a, b) => a[0] - b[0]).slice(0, 6); if (n[0][0] < 0.5) return n[0][1]; let sw = 0, sz = 0; n.forEach(([dd, v]) => { const w = 1 / (dd * dd); sw += w; sz += w * v; }); return sz / sw; };
+    const groundAt = (lon, lat, fb) => { if (surf && datum != null) { const v = surf.sample(lon, lat); if (v != null) return v - datum; } if (fb != null && datum != null) return fb - datum; if (datum != null) { const xz = XZ([lon, lat]); const v = glIDW(xz[0], xz[1]); if (v != null) return v - datum; } return 0; };
     const pickables = [], byDisc = {}; const add = (d, o) => { (byDisc[d] = byDisc[d] || []).push(o); S.add(o); };
     const mat = (d, extra) => new T.MeshStandardMaterial(Object.assign({ color: COL[d] || COL.other, roughness: 0.45, metalness: 0.2, emissive: COL[d] || COL.other, emissiveIntensity: d === 'water' ? 0.35 : 0.22 }, extra || {}));
     const cyl = new T.CylinderGeometry(1, 1, 1, 18, 1, true), sph = new T.SphereGeometry(1, 14, 10), box = new T.BoxGeometry(1, 1, 1), up = new T.Vector3(0, 1, 0);
@@ -15648,6 +15656,10 @@ three/build/three.module.js:
       l.features.forEach(f => { const g = f.wgs && f.wgs.geometry; if (!g) return; const p = f.properties || {};
         if (/LineString/.test(g.type)) { const parts = g.type === 'LineString' ? [g.coordinates] : g.coordinates; const dia = pick(p, RE.dia); const r0 = Math.max(0.025, (dia ? (dia > 20 ? dia / 1000 : dia) : DIA0[d] || 0.1) / 2); const r = r0 * ex;
           let si = pick(p, RE.si), ei = pick(p, RE.ei), sg = pick(p, RE.sg), eg = pick(p, RE.eg); const dep = pick(p, RE.depth); const okL = v => v != null && datum != null && v > datum - 25 && v < datum + 10; if (!okL(si) || !okL(ei)) { si = null; ei = null; } if (!okL(sg)) sg = null; if (!okL(eg)) eg = null;
+          let lvSrc = si != null ? 'pipe' : null, glSrc = sg != null && eg != null ? 'pipe' : null;
+          { const cs = g.type === 'LineString' ? g.coordinates : g.coordinates.flat(); const a = XZ(cs[0]), b = XZ(cs[cs.length - 1]); const mA = mhNear(a[0], a[1], d, 3), mB = mhNear(b[0], b[1], d, 3);
+            if (si == null && mA && mB && mA.il != null && mB.il != null && !/lateral|service|hc|connection|وصل/i.test(l.name)) { si = mA.il; ei = mB.il; lvSrc = 'mh'; }
+            if (sg == null && mA && mA.gl != null) sg = mA.gl; if (eg == null && mB && mB.gl != null) eg = mB.gl; if (!glSrc && sg != null && eg != null) glSrc = 'mh'; }
           parts.forEach(c => { if (c.length < 2) return; let L = 0; const cum = [0]; for (let i = 1; i < c.length; i++) { const a = XZ(c[i - 1]), b = XZ(c[i]); L += Math.hypot(b[0] - a[0], b[1] - a[1]); cum.push(L); }
             const est = !(si != null && ei != null && datum != null) && dep == null; const gys = [];
             const pts = c.map((q, i) => { const t = L ? cum[i] / L : 0; const xz = XZ(q); let y; const gl = groundAt(q[0], q[1], sg != null && eg != null ? sg + (eg - sg) * t : null); gys.push(gl);
@@ -15655,7 +15667,7 @@ three/build/three.module.js:
               else y = gl - (dep != null ? dep : DEPTH[d] || 1);
               minY = Math.min(minY, y - r); return new T.Vector3(xz[0], y, xz[1]); });
             const flowRev = (d === 'sewer' || d === 'storm') && si != null && ei != null && ei > si;
-            const id = String(pickS(p, RE.id) || ''); const path = { pts: flowRev ? pts.slice().reverse() : pts, gys: flowRev ? gys.slice().reverse() : gys, d, l, f, id, dia, mat: pickS(p, RE.mat), L, r, r0, est, si, ei, src: si != null && ei != null && datum != null ? 'من مناسيب القاع في الداتا' : dep != null ? 'من حقل العمق في الداتا' : 'تقديري (مفيش مناسيب في الداتا)' };
+            const id = String(pickS(p, RE.id) || ''); const path = { pts: flowRev ? pts.slice().reverse() : pts, gys: flowRev ? gys.slice().reverse() : gys, d, l, f, id, dia, mat: pickS(p, RE.mat), L, r, r0, est, si, ei, src: si != null && ei != null && datum != null ? (lvSrc === 'mh' ? 'من قاع المناهل اللي في طرفيه' : 'من مناسيب القاع في الداتا') + (glSrc === 'mh' ? ' · الأرض من غطا المناهل' : glSrc === 'pipe' ? ' · الأرض من الماسورة' : surf ? ' · الأرض من السطح' : MHP.length ? ' · الأرض متوسط غطا المناهل حواليه' : '') : dep != null ? 'من حقل العمق في الداتا' : 'تقديري (مفيش مناسيب في الداتا)', lvSrc, glSrc };
             if ((d === 'sewer' || d === 'storm') && si != null && ei != null && L > 0 && r0 > 0.02) { const S = Math.abs(si - ei) / L, D = r0 * 2; path.S = S; path.v = S > 0 ? (1 / 0.013) * Math.pow(D / 4, 2 / 3) * Math.sqrt(S) : 0; path.Q = path.v * Math.PI * D * D / 4; }
             { const hr = GV.hydroOf && GV.hydroOf(f); if (hr && hr.v != null) { path.v = hr.v; path.hyd = hr; } }
             paths.push(path); for (let i = 1; i < pts.length; i++) segs.push({ a: pts[i - 1], b: pts[i], r, d, path, est, ga: gys[i - 1], gb: gys[i] }); }); }
@@ -15679,6 +15691,11 @@ three/build/three.module.js:
       const dMain = (q, d) => { let best = Infinity; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) (G.get((Math.floor(q.x / cell) + i) + ',' + (Math.floor(q.z / cell) + j)) || []).forEach(([P, a, b]) => { if (P.d !== d) return; const dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz; const t = L2 ? Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.z - a.z) * dz) / L2)) : 0; best = Math.min(best, Math.hypot(q.x - a.x - t * dx, q.z - a.z - t * dz)); }); return best; };
       paths.filter(isLat).forEach(P => { P.lat = true; if ((P.d === 'sewer' || P.d === 'storm') && P.si != null && P.ei != null) { P.dirSrc = 'من مناسيب القاع'; return; } const d0 = dMain(P.pts[0], P.d), d1 = dMain(P.pts[P.pts.length - 1], P.d); if (!isFinite(d0) && !isFinite(d1)) return;
         const mainFirst = d0 <= d1; const want = P.d === 'water' ? mainFirst : !mainFirst; if (!want) rev(P); P.dirSrc = P.d === 'water' ? 'من الخط الرئيسي للبيت' : P.d === 'storm' ? 'من المصيدة للخط الرئيسي' : 'من البيت للخط الرئيسي'; });
+      // gravity connections with no levels of their own: the end at the main takes the main's real level there, the other end rises at 1% (never above 0.8 m cover)
+      paths.filter(P => P.lat && P.est && (P.d === 'sewer' || P.d === 'storm') && P.pts.length > 1).forEach(P => { const last = P.pts[P.pts.length - 1]; const nm = nearMain(last, P.d); if (!nm.P || nm.d > 3 || nm.P.est) return;
+        const yEnd = nm.p.y - nm.P.r0 + P.r0 + Math.min(nm.P.r0, 0.1); let L = 0; const cum = [0]; for (let i = 1; i < P.pts.length; i++) { L += Math.hypot(P.pts[i].x - P.pts[i - 1].x, P.pts[i].z - P.pts[i - 1].z); cum.push(L); }
+        P.pts.forEach((q, i) => { const y = Math.min(P.gys[i] - 0.8 - P.r0, yEnd + 0.01 * (L - cum[i])); q.y = Math.max(y, yEnd); minY = Math.min(minY, q.y - P.r); });
+        P.est = false; P.estPart = true; P.src = 'آخرها من منسوب الخط الرئيسي اللي داخلة عليه · أولها تقديري (ميل 1% وغطا 0.8 م)'; segs.forEach(sg => { if (sg.path === P) sg.est = false; }); });
       // wrong flow direction (gravity networks with real invert levels):
       //  · a main whose water ends at a point no pipe leaves from (dead end that is not the network's lowest end) = counter slope
       //  · a flat main (start invert = end invert)
@@ -16895,7 +16912,7 @@ three/build/three.module.js:
    has added its own tiles, so new tools land in the right section automatically. */
 (function () {
   'use strict';
-  window.GV_APPV = 'v79';
+  window.GV_APPV = 'v80';
   const GV = window.GV; const { $, el } = GV;
   const CATS = [
     { id: 'flow', ic: '🚀', t: 'مسارات الشغل الكاملة', d: 'من أول الملف لحد التسليم خطوة بخطوة', m: ['من الكاد لـ GIS', 'فحص وتسليم داتا GIS'] },
