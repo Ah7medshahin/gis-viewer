@@ -226,7 +226,7 @@
     const ls = (layers || []).filter(l => l.features && l.features.length && l.leaf); if (!ls.length) return GV.toast('مفيش طبقات للعرض');
     meta = meta || {}; close(); const T = window.THREE, X = window.THREE_X;
     if (meta.pid && GV.runClash && (!GV.clashLast || GV.clashLast.pid !== meta.pid)) try { GV.runClash(meta.pid, true); } catch (e) { }
-    const set = Object.assign({ ex: 1, ground: 0.9, labels: true, flow: true, flowMode: 'net', bloom: false, place: true }, (() => { try { return JSON.parse(GV.store.get('gv_3dset') || '{}'); } catch (e) { return {}; } })());
+    const set = Object.assign({ ex: 1, ground: 0.9, labels: true, flow: true, flowMode: 'net', bloom: false, place: true, showTitle: true }, (() => { try { return JSON.parse(GV.store.get('gv_3dset') || '{}'); } catch (e) { return {}; } })());
     const saveSet = () => GV.store.set('gv_3dset', JSON.stringify(set));
     let tpls = GV.baseTpl ? GV.baseTpl() : []; if (!tpls.length) tpls = ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'];
     // ---------- layout ----------
@@ -291,6 +291,7 @@
     const xB = tb(gAn, '✚', 'التقاطعات', () => { pauseTour(); nextCross(1); }, 'روح للتقاطع اللي بعده بين شبكتين'); if (!B.crossings.length) xB.disabled = true;
     tb(gAn, '📋', 'الملخص', () => { R.sel = null; renderAtt(); });
     const rb = tb(gOut, '⏺', 'سجّل', () => R.rec ? stopRec() : startRec(), 'سجّل اللي على الشاشة فيديو');
+    const stB = tb(gOut, '🏷', 'العنوان', () => { set.showTitle = set.showTitle === false; saveSet(); stB.classList.toggle('on', set.showTitle); const c2 = pan.querySelector('input[type=checkbox]'); void c2; }, 'إظهار / إخفاء عنوان المشروع (والمكان) في العرض والفيديو'); stB.classList.toggle('on', set.showTitle !== false);
     tb(gOut, '❔', 'إزاي؟', () => { help.style.display = ''; });
     tb(gOut, '✕', 'اقفل', close); { const v = el('small', 'v3-ver', window.GV_APPV || ''); top.appendChild(v); }
     /* ----- player ----- */
@@ -352,6 +353,7 @@
     const pan = el('div', 'v3d-pan'); pan.style.display = 'none'; main.appendChild(pan);
     const row = (lab, inp) => { const r = el('label', 'v3r'); r.append(el('span', null, lab), inp); pan.appendChild(r); return inp; };
     const ti = row('عنوان العرض', el('input')); ti.value = R.title; ti.oninput = () => { R.title = ti.value; GV.store.set('gv_3dtitle', ti.value); };
+    const stC = row('إظهار عنوان المشروع (على الشاشة وفي الفيديو)', el('input')); stC.type = 'checkbox'; stC.checked = set.showTitle !== false; stC.onchange = () => { set.showTitle = stC.checked; saveSet(); stB.classList.toggle('on', set.showTitle); };
     const ci = row('تعليق على الشاشة', el('input')); ci.placeholder = 'يظهر تحت ويتسجل في الفيديو'; ci.oninput = () => { R.userCap = ci.value; };
     const gs = row('شفافية الأرض', el('input')); gs.type = 'range'; gs.min = 0; gs.max = 1; gs.step = 0.05; gs.value = set.ground; gs.oninput = () => { set.ground = +gs.value; applySet(); saveSet(); };
     const exS = row('تكبير الأقطار', el('select')); [1, 2, 3, 5].forEach(k => { const o = el('option', null, '×' + k + (k === 1 ? ' (الحجم الحقيقي)' : '')); o.value = k; exS.appendChild(o); }); exS.value = set.ex; exS.onchange = () => { set.ex = +exS.value; saveSet(); open(ls, meta); };
@@ -545,7 +547,7 @@
             R.tcard = { a: R.title, b: (R.place && set.place ? '📍 ' + R.place + ' · ' : '') + 'الخريطة: ' + (GV.baseName ? GV.baseName() : ''), t: performance.now() }; await fly(new T.Vector3(C0.x, sz * 1.1 + 60, C0.z + sz * 0.9 + 30), new T.Vector3(C0.x, 0, C0.z), 6000); R.tcard = null; } },
         ...(TR ? [
           { t: 'اتجاه السريان', run: async () => { R.sel = null; renderAtt(); groundTo(set.ground, 800); const s0 = TR.pts[0], e0 = TR.pts[TR.pts.length - 1]; const mid = s0.clone().add(e0).multiplyScalar(0.5); const span2 = Math.max(80, s0.distanceTo(e0), sz * 0.7);
-              R.pinsOn = true; R.trunkGrow = 0; R.cap = 'من فوق: النقط المنورة بتجري في اتجاه السريان — الميه بتبدأ من 🟢 وبتنتهي عند 🏁 · التوصيلات المنزلية: ' + (R.trunkKind === 'water' ? 'من الخط للبيت' : 'من البيت للخط');
+              R.pinsOn = true; R.trunkGrow = 0; R.cap = 'من فوق: النقط المنورة بتجري في اتجاه السريان — الميه بتبدأ من 🟢 وبتنتهي عند 🏁 · ' + (R.trunkKind === 'water' ? 'التوصيلات المنزلية: من الخط للبيت' : B.paths.some(P => P.lat && P.d === 'storm') && !B.paths.some(P => P.lat && P.d === 'sewer') ? 'توصيلات المصايد: من المصيدة للخط' : 'التوصيلات المنزلية: من البيت للخط');
               await fly(new T.Vector3(mid.x, span2 * 0.9 + 40, mid.z + span2 * 0.55), new T.Vector3(mid.x, 0, mid.z), 3500);
               R.cap = '🟢 البداية: ' + TRI.startTxt; await anim(5000, k => { R.trunkGrow = k * 0.5; });
               R.cap = 'الخط الرئيسي (' + Math.round(TR.L3) + ' م · ' + TR.segs.length + ' خط) — ' + (R.trunkKind === 'water' ? 'الميه ماشية فيه بالضغط من نقطة التغذية' : 'الميه ماشية عليه لتحت بالجاذبية'); await anim(5000, k => { R.trunkGrow = 0.5 + k * 0.5; });
@@ -577,12 +579,12 @@
     function resume() { if (!R.paused) return; const q = R.pose; ctl.enabled = false; flyRT(q.pos, q.tgt, 700).then(() => { R.paused = false; updPlay(); }); }
 
     /* ----- recording (3D + HUD + map + section composed) ----- */
-    function startRec() { if (R.rec) return; const w = cv.width, h = cv.height; const rc = document.createElement('canvas'); rc.width = w - w % 2; rc.height = h - h % 2; const rx = rc.getContext('2d'); const st = rc.captureStream(30);
+    function startRec() { if (R.rec) return; const w = cv.width, h = cv.height; const rc = document.createElement('canvas'); rc.width = w - w % 2; rc.height = h - h % 2; const rx = rc.getContext('2d'); const st = rc.captureStream(60);
       const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']; const mt = types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)); if (!mt) return GV.showMsg('المتصفح ده مش بيدعم تسجيل الفيديو');
-      const mr = new MediaRecorder(st, { mimeType: mt, videoBitsPerSecond: 10e6 }); const chunks = []; mr.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      const mr = new MediaRecorder(st, { mimeType: mt, videoBitsPerSecond: 16e6 }); const chunks = []; mr.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
       mr.onstop = async () => { const blob = new Blob(chunks, { type: mt }); const ext = /mp4/.test(mt) ? 'mp4' : 'webm'; await GV.saveFile((R && R.title || 'عرض ثلاثي') + '_' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.' + ext, new Uint8Array(await blob.arrayBuffer())); GV.toast('✅ اتحفظ الفيديو (' + ext + ')', 5000); };
       R.rec = { mr, rc, rx, t: performance.now() }; mr.start(500); rb.classList.add('rec'); rb.querySelector('small').textContent = 'وقّف'; }
-    function stopRec() { if (!R.rec) return; R.rec.mr.stop(); R.rec = null; rb.classList.remove('rec'); rb.querySelector('small').textContent = 'سجّل'; }
+    function stopRec() { if (!R.rec || R.rec.end) return; const rc0 = R.rec; rc0.end = performance.now(); rb.querySelector('small').textContent = '…'; setTimeout(() => { try { rc0.mr.stop(); } catch (e) { } if (R && R.rec === rc0) R.rec = null; rb.classList.remove('rec'); rb.querySelector('small').textContent = 'سجّل'; }, 750); }
 
     /* ----- live cross-section through the probe, perpendicular to the view ----- */
     const fwd = new T.Vector3(), rgt = new T.Vector3();
@@ -646,8 +648,13 @@
       if (!R.tcard) { const used2 = []; B.clashes.map(k => ({ k, d: k.pos.distanceTo(cam.position) })).sort((a, b) => a.d - b.d).slice(0, 5).forEach(({ k }) => { if (R.hidden && k.two.some(o => R.hidden[o.s.d])) return; const pp = proj(k.pos); if (!pp) return; const X0 = pp[0] * w, Y0 = pp[1] * h; if (X0 < 0 || X0 > w || Y0 < 0 || Y0 > h) return;
         c.font = Fn(s, 12, true); const t1 = (k.r.sev === 'err' ? '⛔ ' : '⚠️ ') + (TAG[k.r.code] || 'تعارض'); const tw = c.measureText(t1).width + 16 * s; const ly = Y0 + 34 * s; if (used2.some(u => Math.abs(u[0] - X0) < (u[1] + tw) / 2 && Math.abs(u[2] - ly) < 24 * s)) return; used2.push([X0, tw, ly]); c.fillStyle = 'rgba(40,4,10,.85)'; rr(c, X0 - tw / 2, ly - 11 * s, tw, 22 * s, 11 * s); c.fill(); c.strokeStyle = hex(k.col); c.stroke(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(t1, X0, ly); }); }
       // title + chapter (top right)
-      c.textAlign = 'right'; c.font = Fn(s, 20, true); const tw = Math.max(c.measureText(R.title).width, 200 * s) + 34 * s; c.fillStyle = 'rgba(6,18,29,.78)'; rr(c, w - tw - 14 * s, 12 * s, tw, R.chTitle ? 62 * s : 42 * s, 10 * s); c.fill(); c.fillStyle = '#fff'; c.fillText(R.title, w - 30 * s, 33 * s);
-      if (R.chTitle) { c.font = Fn(s, 13, true); c.fillStyle = '#67e8f9'; c.fillText('▶ ' + R.chTitle, w - 30 * s, 58 * s); }
+      // chapter name slides in from the side when it changes; the project title only when it is switched on
+      if (R.chTitle !== R._chPrev) { R._chPrev = R.chTitle; R._chT = now; }
+      { const showT = set.showTitle !== false && R.title; const kc = R.chTitle ? Math.min(1, (now - (R._chT || 0)) / 450) : 0; const ec = 1 - Math.pow(1 - kc, 3);
+        if (showT || R.chTitle) { c.textAlign = 'right'; c.font = Fn(s, 20, true); const tw0 = showT ? c.measureText(R.title).width : 0; c.font = Fn(s, 13, true); const tw1 = R.chTitle ? c.measureText('▶ ' + R.chTitle).width : 0; const tw = Math.max(tw0, tw1, 180 * s) + 34 * s;
+          const bh = (showT ? 42 : 0) + (R.chTitle ? (showT ? 22 : 36) : 0); c.fillStyle = 'rgba(6,18,29,.78)'; rr(c, w - tw - 14 * s, 12 * s, tw, bh * s, 10 * s); c.fill();
+          if (showT) { c.font = Fn(s, 20, true); c.fillStyle = '#fff'; c.fillText(R.title, w - 30 * s, 33 * s); }
+          if (R.chTitle) { c.save(); c.globalAlpha = ec; c.font = Fn(s, showT ? 13 : 16, true); c.fillStyle = '#67e8f9'; c.fillText('▶ ' + R.chTitle, w - 30 * s + (1 - ec) * 40 * s, (showT ? 58 : 30) * s); c.fillStyle = '#22d3ee'; c.fillRect(w - 30 * s - tw1 * ec, (showT ? 68 : 42) * s, tw1 * ec, 2 * s); c.restore(); } } }
       // compass + depth of the camera (top left)
       const az = Math.atan2(cam.position.x - ctl.target.x, cam.position.z - ctl.target.z); const ccx = 44 * s, ccy = 44 * s, cr = 24 * s; c.fillStyle = 'rgba(6,18,29,.78)'; c.beginPath(); c.arc(ccx, ccy, cr + 7 * s, 0, 7); c.fill(); c.save(); c.translate(ccx, ccy); c.rotate(az); c.fillStyle = '#ef4444'; c.beginPath(); c.moveTo(0, -cr); c.lineTo(6 * s, 0); c.lineTo(-6 * s, 0); c.fill(); c.fillStyle = '#e2e8f0'; c.beginPath(); c.moveTo(0, cr); c.lineTo(6 * s, 0); c.lineTo(-6 * s, 0); c.fill(); c.font = Fn(s, 11, true); c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText('N', 0, -cr + 9 * s); c.restore();
       const camD = -cam.position.y; c.font = Fn(s, 12, true); c.textAlign = 'left'; c.fillStyle = camD > 0 ? '#22d3ee' : '#fde047'; c.fillText(camD > 0 ? '⬇ الكاميرا تحت الأرض ' + camD.toFixed(1) + ' م' : '⬆ الكاميرا فوق الأرض ' + (-camD).toFixed(0) + ' م', 80 * s, 44 * s);
@@ -661,13 +668,16 @@
         rows.forEach((r, i) => { const y = by + (38 + i * 22) * s; c.save(); c.translate(bx + 22 * s, y); c.fillStyle = r[0]; c.beginPath(); c.moveTo(9 * s, 0); c.lineTo(-6 * s, 6 * s); c.lineTo(-2 * s, 0); c.lineTo(-6 * s, -6 * s); c.closePath(); c.fill(); c.restore(); c.fillStyle = '#e2e8f0'; c.fillText(r[1], bx + bw - 12 * s, y); }); }
       // caption
       const cap = R.walk ? (R.cap ? R.cap + ' — ' : '🚶 ') + Math.round(R.walk.s) + ' / ' + Math.round(R.walk.P.L3) + ' م' : (R.cap || R.userCap);
-      if (cap && !R.tcard) { c.font = Fn(s, 19, true); c.textAlign = 'center'; const L2 = wrapTxt(c, cap, w * 0.62); L2.forEach((t, i) => { const tw2 = c.measureText(t).width + 36 * s, y = h - (78 + (L2.length - 1 - i) * 34) * s; c.fillStyle = 'rgba(0,0,0,.7)'; rr(c, w / 2 - tw2 / 2, y - 16 * s, tw2, 32 * s, 8 * s); c.fill(); c.fillStyle = '#fff'; c.fillText(t, w / 2, y); }); }
+      if (cap !== R._capPrev) { R._capPrev = cap; R._capT = now; }
+      if (cap && !R.tcard) { const kk = Math.min(1, (now - (R._capT || 0)) / 380), ek = 1 - Math.pow(1 - kk, 3); c.save(); c.globalAlpha = ek; c.font = Fn(s, 19, true); c.textAlign = 'center'; const L2 = wrapTxt(c, cap, w * 0.62); L2.forEach((t, i) => { const tw2 = c.measureText(t).width + 36 * s, y = h - (78 + (L2.length - 1 - i) * 34) * s + (1 - ek) * 16 * s; c.fillStyle = 'rgba(0,0,0,.72)'; rr(c, w / 2 - tw2 / 2, y - 16 * s, tw2, 32 * s, 8 * s); c.fill(); c.fillStyle = '#22d3ee'; c.fillRect(w / 2 - tw2 / 2 + 8 * s, y + 13 * s, (tw2 - 16 * s) * ek, 2 * s); c.fillStyle = '#fff'; c.fillText(t, w / 2, y); }); c.restore(); }
       if (R.paused) { c.font = Fn(s, 14, true); c.textAlign = 'center'; c.fillStyle = 'rgba(253,224,71,.95)'; rr(c, w / 2 - 170 * s, 12 * s, 340 * s, 30 * s, 15 * s); c.fill(); c.fillStyle = '#111'; c.fillText('⏸ الفيلم واقف — لف براحتك ودوس على أي حاجة', w / 2, 27 * s); }
       // title card
-      if (R.tcard) { const k = Math.min(1, (now - R.tcard.t) / 900); c.globalAlpha = k; c.fillStyle = 'rgba(2,10,18,.55)'; c.fillRect(0, h * 0.34, w, h * 0.32); c.textAlign = 'center'; c.font = Fn(s, 42, true); c.fillStyle = '#fff'; c.fillText(R.tcard.a, w / 2, h * 0.44); c.font = Fn(s, 17); c.fillStyle = '#7dd3fc'; wrapTxt(c, R.tcard.b, w * 0.8).forEach((t, i) => c.fillText(t, w / 2, h * 0.52 + i * 28 * s)); c.globalAlpha = 1; }
+      if (R.tcard && (set.showTitle !== false || R.tcard.force)) { const k = Math.min(1, (now - R.tcard.t) / 900); c.globalAlpha = k; c.fillStyle = 'rgba(2,10,18,.55)'; c.fillRect(0, h * 0.34, w, h * 0.32); c.textAlign = 'center'; c.font = Fn(s, 42, true); c.fillStyle = '#fff'; c.fillText(R.tcard.a, w / 2, h * 0.44); c.font = Fn(s, 17); c.fillStyle = '#7dd3fc'; wrapTxt(c, R.tcard.b, w * 0.8).forEach((t, i) => c.fillText(t, w / 2, h * 0.52 + i * 28 * s)); c.globalAlpha = 1; }
       // in the video: the map and the section as insets
       if (rec) { const iw = 330 * s, ih = 250 * s; const by = h - ih - 90 * s; [[mapCv, 14 * s, '🗺 مكانك على الخريطة'], [secCv, w - iw - 14 * s, '📐 القطاع عند الخط الأصفر']].forEach(([cv2, x, t]) => { c.fillStyle = 'rgba(6,18,29,.9)'; rr(c, x - 4 * s, by - 26 * s, iw + 8 * s, ih + 30 * s, 10 * s); c.fill(); c.drawImage(cv2, x, by, iw, ih); c.fillStyle = '#67e8f9'; c.font = Fn(s, 12, true); c.textAlign = 'right'; c.fillText(t, x + iw - 4 * s, by - 12 * s); }); }
-      if (R.rec) { c.fillStyle = Math.sin(time * 6) > 0 ? '#ef4444' : 'rgba(239,68,68,.4)'; c.beginPath(); c.arc(w / 2 - 40 * s, h - 20 * s, 6 * s, 0, 7); c.fill(); c.fillStyle = '#fff'; c.font = Fn(s, 12, true); c.textAlign = 'left'; const sec = Math.floor((now - R.rec.t) / 1000); c.fillText('REC ' + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'), w / 2 - 30 * s, h - 20 * s); }
+      if (rec) { const g2 = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.45, w / 2, h / 2, Math.max(w, h) * 0.75); g2.addColorStop(0, 'rgba(0,0,0,0)'); g2.addColorStop(1, 'rgba(0,0,0,.35)'); c.fillStyle = g2; c.fillRect(0, 0, w, h);
+        let fa = 0; const t1 = now - R.rec.t; if (t1 < 700) fa = 1 - t1 / 700; if (R._chT && now - R._chT < 420 && t1 > 700) fa = Math.max(fa, 0.55 * (1 - (now - R._chT) / 420)); if (R.rec.end) fa = Math.max(fa, Math.min(1, (now - R.rec.end) / 650)); if (fa > 0) { c.fillStyle = 'rgba(0,0,0,' + fa.toFixed(3) + ')'; c.fillRect(0, 0, w, h); } }
+      if (R.rec && !rec) { c.fillStyle = Math.sin(time * 6) > 0 ? '#ef4444' : 'rgba(239,68,68,.4)'; c.beginPath(); c.arc(w / 2 - 40 * s, h - 20 * s, 6 * s, 0, 7); c.fill(); c.fillStyle = '#fff'; c.font = Fn(s, 12, true); c.textAlign = 'left'; const sec = Math.floor((now - R.rec.t) / 1000); c.fillText('REC ' + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'), w / 2 - 30 * s, h - 20 * s); }
       c.font = Fn(s, 10); c.textAlign = 'left'; c.fillStyle = 'rgba(255,255,255,.5)'; c.fillText('GIS Viewer 3D · Basemap © Esri', 12 * s, h - 8 * s); }
 
     /* ----- loop ----- */
