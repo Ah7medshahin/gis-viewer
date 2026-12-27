@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v81";
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v82";
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").then(r=>{window.GV_SWR=r}).catch(()=>{});
 const gvApply=v=>{const go=()=>location.replace(location.pathname+"?u="+v);Promise.all([window.caches?caches.keys().then(k=>Promise.all(k.map(x=>caches.delete(x)))):0,window.GV_SWR?GV_SWR.update().catch(()=>{}):0]).then(go,go)};
 const gvBar=v=>{if(document.getElementById("gvUpd")||!document.body)return;const b=document.createElement("div");b.id="gvUpd";b.textContent="🔄 فيه تحديث جديد للبرنامج — دوس هنا عشان يتحدّث";b.style.cssText="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:#1565c0;color:#fff;padding:12px 18px;border-radius:24px;font:600 15px system-ui;box-shadow:0 4px 16px #0006;cursor:pointer;direction:rtl;max-width:92vw;text-align:center";b.onclick=()=>{b.textContent="⏳ بيتحدّث...";gvApply(v)};document.body.appendChild(b)};
@@ -15796,7 +15796,7 @@ three/build/three.module.js:
     const ls = (layers || []).filter(l => l.features && l.features.length && l.leaf); if (!ls.length) return GV.toast('مفيش طبقات للعرض');
     meta = meta || {}; close(); const T = window.THREE, X = window.THREE_X;
     if (meta.pid && GV.runClash && (!GV.clashLast || GV.clashLast.pid !== meta.pid)) try { GV.runClash(meta.pid, true); } catch (e) { }
-    const set = Object.assign({ ex: 1, ground: 0.9, labels: true, flow: true, flowMode: 'net', bloom: false, place: true, showTitle: true }, (() => { try { return JSON.parse(GV.store.get('gv_3dset') || '{}'); } catch (e) { return {}; } })());
+    const set = Object.assign({ ex: 1, ground: 0.9, labels: true, flow: true, flowMode: 'net', bloom: false, place: true, showTitle: true, recLayout: 'app' }, (() => { try { return JSON.parse(GV.store.get('gv_3dset') || '{}'); } catch (e) { return {}; } })());
     const saveSet = () => GV.store.set('gv_3dset', JSON.stringify(set));
     let tpls = GV.baseTpl ? GV.baseTpl() : []; if (!tpls.length) tpls = ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'];
     // ---------- layout ----------
@@ -15923,6 +15923,7 @@ three/build/three.module.js:
     const pan = el('div', 'v3d-pan'); pan.style.display = 'none'; main.appendChild(pan);
     const row = (lab, inp) => { const r = el('label', 'v3r'); r.append(el('span', null, lab), inp); pan.appendChild(r); return inp; };
     const ti = row('عنوان العرض', el('input')); ti.value = R.title; ti.oninput = () => { R.title = ti.value; GV.store.set('gv_3dtitle', ti.value); };
+    const rl = row('شكل الفيديو', el('select')); [['app', 'زي الأبلكيشن — الخريطة والقطاع جنب العرض (عرض 1920)'], ['full', 'العرض ملء الشاشة + الخريطة والقطاع صغيرين في الأركان'], ['clean', 'العرض بس — من غير خريطة ولا قطاع']].forEach(([v, t]) => { const o = el('option', null, t); o.value = v; rl.appendChild(o); }); rl.value = set.recLayout || 'app'; rl.onchange = () => { set.recLayout = rl.value; saveSet(); };
     const stC = row('إظهار عنوان المشروع (على الشاشة وفي الفيديو)', el('input')); stC.type = 'checkbox'; stC.checked = set.showTitle !== false; stC.onchange = () => { set.showTitle = stC.checked; saveSet(); stB.classList.toggle('on', set.showTitle); };
     const ci = row('تعليق على الشاشة', el('input')); ci.placeholder = 'يظهر تحت ويتسجل في الفيديو'; ci.oninput = () => { R.userCap = ci.value; };
     const gs = row('شفافية الأرض', el('input')); gs.type = 'range'; gs.min = 0; gs.max = 1; gs.step = 0.05; gs.value = set.ground; gs.oninput = () => { set.ground = +gs.value; applySet(); saveSet(); };
@@ -16149,11 +16150,28 @@ three/build/three.module.js:
     function resume() { if (!R.paused) return; const q = R.pose; ctl.enabled = false; flyRT(q.pos, q.tgt, 700).then(() => { R.paused = false; updPlay(); }); }
 
     /* ----- recording (3D + HUD + map + section composed) ----- */
-    function startRec() { if (R.rec) return; const w = cv.width, h = cv.height; const rc = document.createElement('canvas'); rc.width = w - w % 2; rc.height = h - h % 2; const rx = rc.getContext('2d'); const st = rc.captureStream(60);
+    function startRec() { if (R.rec) return; const rc = document.createElement('canvas'); if (set.recLayout === 'app') { const W0 = 1920, colW0 = Math.round(W0 * 0.245), w30 = W0 - colW0 - 42; let H0 = Math.round(w30 * cv.height / cv.width + 28); H0 = Math.max(720, Math.min(1400, H0)); rc.width = W0; rc.height = H0 - H0 % 2; } else { const w = cv.width, h = cv.height; rc.width = w - w % 2; rc.height = h - h % 2; } const rx = rc.getContext('2d'); const st = rc.captureStream(60);
       const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']; const mt = types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)); if (!mt) return GV.showMsg('المتصفح ده مش بيدعم تسجيل الفيديو');
       const mr = new MediaRecorder(st, { mimeType: mt, videoBitsPerSecond: 16e6 }); const chunks = []; mr.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
       mr.onstop = async () => { const blob = new Blob(chunks, { type: mt }); const ext = /mp4/.test(mt) ? 'mp4' : 'webm'; await GV.saveFile((R && R.title || 'عرض ثلاثي') + '_' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.' + ext, new Uint8Array(await blob.arrayBuffer())); GV.toast('✅ اتحفظ الفيديو (' + ext + ')', 5000); };
       R.rec = { mr, rc, rx, t: performance.now() }; mr.start(500); rb.classList.add('rec'); rb.querySelector('small').textContent = 'وقّف'; }
+    // the video frame: like the app (map + section column beside the 3D view), or the 3D view filling the frame (with or without small insets)
+    function composeRec(now) { const rx = R.rec.rx, W = rx.canvas.width, H = rx.canvas.height;
+      if (set.recLayout !== 'app') { rx.drawImage(cv, 0, 0, W, H); hud(rx, W, H, now, true); return; }
+      const s = W / 1920, pad = 14 * s, colW = Math.round(W * 0.245), x3 = colW + pad * 2, w3 = W - x3 - pad, h3 = H - pad * 2;
+      rx.fillStyle = '#071019'; rx.fillRect(0, 0, W, H);
+      // 3D view (cover-fit) + its overlays, clipped to its box
+      rx.save(); rr(rx, x3, pad, w3, h3, 14 * s); rx.clip(); const sc = Math.min(w3 / cv.width, h3 / cv.height), dw = cv.width * sc, dh = cv.height * sc, ox = x3 + (w3 - dw) / 2, oy = pad + (h3 - dh) / 2; rx.drawImage(cv, ox, oy, dw, dh);
+      rx.translate(ox, oy); R._composing = true; hud(rx, dw, dh, now, true); R._composing = false; rx.restore();
+      rx.strokeStyle = 'rgba(103,232,249,.25)'; rx.lineWidth = 1.5 * s; rr(rx, x3, pad, w3, h3, 14 * s); rx.stroke();
+      // side column: the same two panels as in the app
+      const card = (y, hh, t, sub, src) => { rx.fillStyle = 'rgba(10,26,38,.96)'; rr(rx, pad, y, colW, hh, 14 * s); rx.fill(); rx.strokeStyle = 'rgba(103,232,249,.22)'; rx.stroke(); rx.fillStyle = '#22d3ee'; rx.fillRect(pad + colW - 4 * s, y + 14 * s, 3 * s, 40 * s);
+        rx.direction = 'rtl'; rx.textAlign = 'right'; rx.textBaseline = 'middle'; rx.fillStyle = '#fff'; rx.font = Fn(s, 21, true); rx.fillText(t, pad + colW - 18 * s, y + 26 * s); rx.fillStyle = '#5eead4'; rx.font = Fn(s, 14); rx.fillText(sub, pad + colW - 18 * s, y + 50 * s);
+        const by = y + 68 * s, bh = hh - 80 * s, bw = colW - 24 * s; const k = Math.min(bw / src.width, bh / src.height), iw = src.width * k, ih = src.height * k; rx.save(); rr(rx, pad + 12 * s, by, bw, bh, 10 * s); rx.clip(); rx.fillStyle = '#0b1a26'; rx.fillRect(pad + 12 * s, by, bw, bh); rx.drawImage(src, pad + 12 * s + (bw - iw) / 2, by + (bh - ih) / 2, iw, ih); rx.restore(); };
+      const h1 = (h3 - pad) * 0.5; card(pad, h1, '🗺 انت فين على الخريطة', GV.baseName ? GV.baseName() : '', mapCv); card(pad * 2 + h1, h3 - h1 - pad, '📐 قطاع عرضي عند النقطة الصفرا', 'كل شبكة على عمقها — مين فوق مين', secCv);
+      // whole-frame finish: soft vignette, fade in at the start, short dip at chapter changes, fade out at the end
+      const g2 = rx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.5, W / 2, H / 2, Math.max(W, H) * 0.8); g2.addColorStop(0, 'rgba(0,0,0,0)'); g2.addColorStop(1, 'rgba(0,0,0,.28)'); rx.fillStyle = g2; rx.fillRect(0, 0, W, H);
+      let fa = 0; const t1 = now - R.rec.t; if (t1 < 700) fa = 1 - t1 / 700; if (R._chT && now - R._chT < 420 && t1 > 700) fa = Math.max(fa, 0.5 * (1 - (now - R._chT) / 420)); if (R.rec.end) fa = Math.max(fa, Math.min(1, (now - R.rec.end) / 650)); if (fa > 0) { rx.fillStyle = 'rgba(0,0,0,' + fa.toFixed(3) + ')'; rx.fillRect(0, 0, W, H); } }
     function stopRec() { if (!R.rec || R.rec.end) return; const rc0 = R.rec; rc0.end = performance.now(); rb.querySelector('small').textContent = '…'; setTimeout(() => { try { rc0.mr.stop(); } catch (e) { } if (R && R.rec === rc0) R.rec = null; rb.classList.remove('rec'); rb.querySelector('small').textContent = 'سجّل'; }, 750); }
 
     /* ----- live cross-section through the probe, perpendicular to the view ----- */
@@ -16244,8 +16262,8 @@ three/build/three.module.js:
       // title card
       if (R.tcard && (set.showTitle !== false || R.tcard.force)) { const k = Math.min(1, (now - R.tcard.t) / 900); c.globalAlpha = k; c.fillStyle = 'rgba(2,10,18,.55)'; c.fillRect(0, h * 0.34, w, h * 0.32); c.textAlign = 'center'; c.font = Fn(s, 42, true); c.fillStyle = '#fff'; c.fillText(R.tcard.a, w / 2, h * 0.44); c.font = Fn(s, 17); c.fillStyle = '#7dd3fc'; wrapTxt(c, R.tcard.b, w * 0.8).forEach((t, i) => c.fillText(t, w / 2, h * 0.52 + i * 28 * s)); c.globalAlpha = 1; }
       // in the video: the map and the section as insets
-      if (rec) { const iw = 330 * s, ih = 250 * s; const by = h - ih - 90 * s; [[mapCv, 14 * s, '🗺 مكانك على الخريطة'], [secCv, w - iw - 14 * s, '📐 القطاع عند الخط الأصفر']].forEach(([cv2, x, t]) => { c.fillStyle = 'rgba(6,18,29,.9)'; rr(c, x - 4 * s, by - 26 * s, iw + 8 * s, ih + 30 * s, 10 * s); c.fill(); c.drawImage(cv2, x, by, iw, ih); c.fillStyle = '#67e8f9'; c.font = Fn(s, 12, true); c.textAlign = 'right'; c.fillText(t, x + iw - 4 * s, by - 12 * s); }); }
-      if (rec) { const g2 = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.45, w / 2, h / 2, Math.max(w, h) * 0.75); g2.addColorStop(0, 'rgba(0,0,0,0)'); g2.addColorStop(1, 'rgba(0,0,0,.35)'); c.fillStyle = g2; c.fillRect(0, 0, w, h);
+      if (rec && set.recLayout === 'full') { const iw = 330 * s, ih = 250 * s; const by = h - ih - 90 * s; [[mapCv, 14 * s, '🗺 مكانك على الخريطة'], [secCv, w - iw - 14 * s, '📐 القطاع عند الخط الأصفر']].forEach(([cv2, x, t]) => { c.fillStyle = 'rgba(6,18,29,.9)'; rr(c, x - 4 * s, by - 26 * s, iw + 8 * s, ih + 30 * s, 10 * s); c.fill(); c.drawImage(cv2, x, by, iw, ih); c.fillStyle = '#67e8f9'; c.font = Fn(s, 12, true); c.textAlign = 'right'; c.fillText(t, x + iw - 4 * s, by - 12 * s); }); }
+      if (rec && !R._composing) { const g2 = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.45, w / 2, h / 2, Math.max(w, h) * 0.75); g2.addColorStop(0, 'rgba(0,0,0,0)'); g2.addColorStop(1, 'rgba(0,0,0,.35)'); c.fillStyle = g2; c.fillRect(0, 0, w, h);
         let fa = 0; const t1 = now - R.rec.t; if (t1 < 700) fa = 1 - t1 / 700; if (R._chT && now - R._chT < 420 && t1 > 700) fa = Math.max(fa, 0.55 * (1 - (now - R._chT) / 420)); if (R.rec.end) fa = Math.max(fa, Math.min(1, (now - R.rec.end) / 650)); if (fa > 0) { c.fillStyle = 'rgba(0,0,0,' + fa.toFixed(3) + ')'; c.fillRect(0, 0, w, h); } }
       if (R.rec && !rec) { c.fillStyle = Math.sin(time * 6) > 0 ? '#ef4444' : 'rgba(239,68,68,.4)'; c.beginPath(); c.arc(w / 2 - 40 * s, h - 20 * s, 6 * s, 0, 7); c.fill(); c.fillStyle = '#fff'; c.font = Fn(s, 12, true); c.textAlign = 'left'; const sec = Math.floor((now - R.rec.t) / 1000); c.fillText('REC ' + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'), w / 2 - 30 * s, h - 20 * s); }
       c.font = Fn(s, 10); c.textAlign = 'left'; c.fillStyle = 'rgba(255,255,255,.5)'; c.fillText('GIS Viewer 3D · Basemap © Esri', 12 * s, h - 8 * s); }
@@ -16278,7 +16296,7 @@ three/build/three.module.js:
       bloom.enabled = set.bloom; comp.render();
       if (fr % 3 === 0 || R.rec) { const s2 = Math.min(2, window.devicePixelRatio || 1) * 0.9; drawMap(mx, mapCv.width, mapCv.height, s2, F); if (R.secDirty || R.rec) { drawSection(sx, secCv.width, secCv.height, sec0, s2); R.secDirty = false; } }
       hud(ox, ov.width, ov.height, now, false);
-      if (R.rec) { const rx = R.rec.rx; rx.drawImage(cv, 0, 0); hud(rx, rx.canvas.width, rx.canvas.height, now, true); }
+      if (R.rec) composeRec(now);
       R.raf = requestAnimationFrame(loop); };
     R.raf = requestAnimationFrame(loop);
     R.api = { startTour, gotoCh, pauseTour, resume, focusClash, focusCross, nextClash, startWalk, selPath, B, CH, section: () => sec0 };
@@ -16922,7 +16940,7 @@ three/build/three.module.js:
    has added its own tiles, so new tools land in the right section automatically. */
 (function () {
   'use strict';
-  window.GV_APPV = 'v81';
+  window.GV_APPV = 'v82';
   const GV = window.GV; const { $, el } = GV;
   const CATS = [
     { id: 'flow', ic: '🚀', t: 'مسارات الشغل الكاملة', d: 'من أول الملف لحد التسليم خطوة بخطوة', m: ['من الكاد لـ GIS', 'فحص وتسليم داتا GIS'] },
