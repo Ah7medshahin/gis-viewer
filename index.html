@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v84";
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><script>if(/github\.io$/.test(location.hostname)){window.GV_VER="v85";
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").then(r=>{window.GV_SWR=r}).catch(()=>{});
 const gvApply=v=>{const go=()=>location.replace(location.pathname+"?u="+v);Promise.all([window.caches?caches.keys().then(k=>Promise.all(k.map(x=>caches.delete(x)))):0,window.GV_SWR?GV_SWR.update().catch(()=>{}):0]).then(go,go)};
 const gvBar=v=>{if(document.getElementById("gvUpd")||!document.body)return;const b=document.createElement("div");b.id="gvUpd";b.textContent="🔄 فيه تحديث جديد للبرنامج — دوس هنا عشان يتحدّث";b.style.cssText="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:#1565c0;color:#fff;padding:12px 18px;border-radius:24px;font:600 15px system-ui;box-shadow:0 4px 16px #0006;cursor:pointer;direction:rtl;max-width:92vw;text-align:center";b.onclick=()=>{b.textContent="⏳ بيتحدّث...";gvApply(v)};document.body.appendChild(b)};
@@ -16135,6 +16135,54 @@ three/build/three.module.js:
       const ST = { ok: '#22c55e', weak: '#f59e0b', bad: '#ef4444' };
       R.firePins = FR.hyd.map(h => ({ p: P3(h.x, h.y, 1.2), c: ST[h.st], t: '🧯 ' + h.id + (h.pres != null ? ' · ' + h.pres.toFixed(1) + ' بار' : ''), h })).concat(FR.sugg.map((sg, i) => ({ p: P3(sg.x, sg.y, 2.4), c: '#38bdf8', t: '➕ حنفية مقترحة ' + (i + 1) + ' · ' + sg.n + ' بيت', sg })));
       return FR; }
+    // 🔥 + 💧 close-up: a fire near the hydrant, the hose stream reaches it (or falls short) and the flames die down
+    const dotTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.4, 'rgba(255,255,255,.6)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); })();
+    function fxClear() { (R.fxObjs || []).forEach(o => { B.S.remove(o); o.geometry && o.geometry.dispose(); }); R.fxObjs = []; R.fx = []; }
+    function particles(n, size, color, blend) { const g = new T.BufferGeometry(); const a = new Float32Array(n * 3).fill(0); const c = new Float32Array(n * 3); g.setAttribute('position', new T.BufferAttribute(a, 3)); g.setAttribute('color', new T.BufferAttribute(c, 3));
+      const m = new T.PointsMaterial({ size, map: dotTex, vertexColors: true, transparent: true, depthWrite: false, blending: blend || T.AdditiveBlending, sizeAttenuation: true }); const o = new T.Points(g, m); o.frustumCulled = false; o.renderOrder = 30; B.S.add(o); (R.fxObjs = R.fxObjs || []).push(o); return o; }
+    // nozzle → fire target; reach from the hydrant's pressure; returns a state object the chapter watches
+    function fireScene(nozzle, target, presBar, good, kFlow) { kFlow = kFlow == null ? 1 : kFlow; fxClear(); R.fx = []; const st = { fire: 1, spraying: false, reach: 0, hit: false };
+      const dir = target.clone().sub(nozzle); dir.y = 0; const dist = dir.length(); dir.normalize();
+      // stream: exit speed from the pressure (v = √(2gh), losses ~35%) at 25°, reach = v²·sin2θ/g
+      const h = Math.max(0, (presBar || 0) * 10.2 * 0.65); const v0 = Math.sqrt(2 * 9.81 * h) * (good ? 1 : Math.max(0.3, Math.min(0.8, kFlow))); /* a small main can't feed the hydrant: less water, weaker jet */ st.reach = v0 * v0 / 9.81; // aim the jet so it lands on the fire (launched from the nozzle height); too weak → the best it can do (45°)
+      const h0 = nozzle.y - target.y, Dt = dist; const yAt = t2 => v0 > 0 ? h0 + Dt * Math.tan(t2) - 9.81 * Dt * Dt / (2 * v0 * v0 * Math.cos(t2) ** 2) : -1; let th = Math.PI / 4;
+      if (yAt(Math.PI / 4) >= 0) { let lo = -0.5, hi = Math.PI / 4; for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (yAt(m) < 0) lo = m; else hi = m; } th = (lo + hi) / 2; }
+      const NF = 700, fire = particles(NF, 1.1, 0xffffff); const fp = fire.geometry.attributes.position.array, fc = fire.geometry.attributes.color.array; const fl = [];
+      for (let i = 0; i < NF; i++) fl.push({ life: Math.random(), x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 });
+      const NS = 320, smoke = particles(NS, 2.6, 0xffffff, T.NormalBlending); const sp = smoke.geometry.attributes.position.array, sc = smoke.geometry.attributes.color.array; const sm = []; for (let i = 0; i < NS; i++) sm.push({ life: Math.random(), x: 0, y: -999, z: 0 });
+      const NW = 2600, water = particles(NW, 0.36, 0xffffff); const wp = water.geometry.attributes.position.array, wc = water.geometry.attributes.color.array; const wa = []; for (let i = 0; i < NW; i++) wa.push({ on: false, x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0, t: 0 });
+      const splash = particles(300, 0.6, 0xffffff); const pp = splash.geometry.attributes.position.array, pc = splash.geometry.attributes.color.array; const spl = []; for (let i = 0; i < 300; i++) spl.push({ t: 9, x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0 });
+      const side = new T.Vector3(-dir.z, 0, dir.x); let wi = 0, si = 0;
+      R.fx.push(dt => {
+        // flames: born around the fire base, rise, shrink, colour yellow → orange → dark red
+        const I = st.fire; for (let i = 0; i < NF; i++) { const p = fl[i]; p.life += dt * (1.6 + Math.random()); if (p.life >= 1) { p.life = Math.random() * 0.2; const r = Math.random() * 2.2 * Math.max(0.15, I); const a = Math.random() * 6.283; p.x = target.x + Math.cos(a) * r; p.z = target.z + Math.sin(a) * r; p.y = target.y; p.vx = (Math.random() - 0.5) * 0.6; p.vz = (Math.random() - 0.5) * 0.6; p.vy = (2.5 + Math.random() * 2.5) * (0.4 + 0.6 * I); }
+          p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; const k = p.life; const on = I > 0.02 && Math.random() < 0.15 + 0.85 * I; fp[i * 3] = p.x; fp[i * 3 + 1] = on ? p.y : -999; fp[i * 3 + 2] = p.z; fc[i * 3] = 1; fc[i * 3 + 1] = Math.max(0, 0.85 - k * 0.9); fc[i * 3 + 2] = Math.max(0, 0.25 - k * 0.6); }
+        fire.geometry.attributes.position.needsUpdate = true; fire.geometry.attributes.color.needsUpdate = true;
+        // smoke: thicker as the fire is being put out (steam), fades after
+        const smk = st.spraying ? 0.9 : 0.35 * I; for (let i = 0; i < NS; i++) { const p = sm[i]; p.life += dt * 0.35; if (p.life >= 1) { p.life = 0; if (Math.random() < smk) { p.x = target.x + (Math.random() - 0.5) * 2; p.z = target.z + (Math.random() - 0.5) * 2; p.y = target.y + 1.5; } else p.y = -999; } p.y += dt * 1.6; p.x += dt * 0.5; const gcol = st.spraying ? 0.85 : 0.35; sp[i * 3] = p.x; sp[i * 3 + 1] = p.y; sp[i * 3 + 2] = p.z; sc[i * 3] = sc[i * 3 + 1] = sc[i * 3 + 2] = gcol * (1 - p.life) * 0.55; }
+        smoke.geometry.attributes.position.needsUpdate = true; smoke.geometry.attributes.color.needsUpdate = true;
+        // water: a jet from the nozzle, gravity bends it down; drops that land near the fire cool it
+        if (st.spraying) { const rate = Math.round(1500 * (good ? 1 : Math.max(0.35, kFlow)) * dt); /* drops per second; the pool holds ~1.7 s of flight */ for (let k = 0; k < rate; k++) { const p = wa[wi]; wi = (wi + 1) % NW; const spread = 0.045; const dx = dir.x + side.x * (Math.random() - 0.5) * spread * 2, dz = dir.z + side.z * (Math.random() - 0.5) * spread * 2; const vv = v0 * (0.985 + Math.random() * 0.03); p.on = true; p.vx = dx * vv * Math.cos(th); p.vz = dz * vv * Math.cos(th); p.vy = vv * Math.sin(th) * (0.99 + Math.random() * 0.02); p.t = Math.random() * dt; } } // exact ballistic path (no step error at low frame rates); spawn spread inside the frame
+        for (let i = 0; i < NW; i++) { const p = wa[i]; if (!p.on) { wp[i * 3 + 1] = -999; continue; } p.t += dt; p.x = nozzle.x + p.vx * p.t; p.z = nozzle.z + p.vz * p.t; p.y = nozzle.y + p.vy * p.t - 4.905 * p.t * p.t;
+          if (p.y <= target.y) { p.on = false; const dd = Math.hypot(p.x - target.x, p.z - target.z); if (dd < 2.6) { st.hit = true; st.fire = Math.max(0, st.fire - 0.00012); } const q = spl[si]; si = (si + 1) % spl.length; q.t = 0; q.x = p.x; q.y = target.y + 0.05; q.z = p.z; q.vx = (Math.random() - 0.5) * 2; q.vz = (Math.random() - 0.5) * 2; q.vy = 1 + Math.random() * 1.5; }
+          wp[i * 3] = p.x; wp[i * 3 + 1] = p.y; wp[i * 3 + 2] = p.z; wc[i * 3] = 0.55; wc[i * 3 + 1] = 0.85; wc[i * 3 + 2] = 1; }
+        water.geometry.attributes.position.needsUpdate = true; water.geometry.attributes.color.needsUpdate = true;
+        for (let i = 0; i < spl.length; i++) { const q = spl[i]; q.t += dt; if (q.t > 0.6) { pp[i * 3 + 1] = -999; continue; } q.vy -= 9.81 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; pp[i * 3] = q.x; pp[i * 3 + 1] = Math.max(target.y, q.y); pp[i * 3 + 2] = q.z; const f = 1 - q.t / 0.6; pc[i * 3] = 0.6 * f; pc[i * 3 + 1] = 0.85 * f; pc[i * 3 + 2] = f; }
+        splash.geometry.attributes.position.needsUpdate = true; splash.geometry.attributes.color.needsUpdate = true; });
+      st.dist = dist; st.th = th; st.v0 = v0; R._fst = st; return st; }
+    async function fireDemo(FR, h, pn) { // pn.p = hydrant top (3D)
+      const base = pn.p.clone(); base.y -= 1.2; const sm0 = FR.dem.filter(d => d.st !== 'none' && d.by.some(b => b[0] === h)).sort((a, b) => Math.abs(a.by[0][1] - 35) - Math.abs(b.by[0][1] - 35))[0];
+      let tgt; if (sm0) { const q = B.XZ(FR.LL(sm0.x, sm0.y)); tgt = new T.Vector3(q[0], base.y, q[1]); } else tgt = base.clone().add(new T.Vector3(14, 0, 6));
+      const d0 = tgt.clone().sub(base); d0.y = 0; const L0 = d0.length(); const dist = Math.min(Math.max(L0, 10), 22); d0.normalize(); tgt = base.clone().add(d0.clone().multiplyScalar(dist)); tgt.y = base.y;
+      const nozzle = base.clone().add(d0.clone().multiplyScalar(1.2)); nozzle.y = base.y + 1.1; const good = h.st === 'ok';
+      const kF = good ? 1 : h.dia != null && h.dia < FR.S.minD ? Math.pow(h.dia / FR.S.minD, 2) : h.pres != null ? Math.max(0.3, h.pres / FR.S.pmin * 0.6) : 0.5; const st = fireScene(nozzle, tgt, h.pres != null ? h.pres : (good ? 3 : 0.8), good, kF);
+      const side = new T.Vector3(-d0.z, 0, d0.x); const camP = base.clone().add(d0.clone().multiplyScalar(dist * 0.45)).add(side.multiplyScalar(dist * 0.9)); camP.y = base.y + Math.max(5, dist * 0.45); const look = base.clone().lerp(tgt, 0.5); look.y = base.y + 1.5;
+      groundTo(0.95, 800); R.cap = '🔥 حريق على بعد ' + Math.round(dist) + ' م من الحنفية ' + h.id; await fly(camP, look, 2400); await waitV(1800);
+      st.spraying = true; R.cap = '💧 فتحنا الحنفية ' + h.id + ': ' + (good ? (h.pres != null ? 'ضغطها وقت الحريق ' + h.pres.toFixed(1) + ' بار · ' : '') : (h.dia != null && h.dia < FR.S.minD ? 'الخط ' + h.dia + ' مم مش قادر يغذيها بتصرف الحريق كله · ' : 'الضغط قليل · ')) + 'المية بتوصل لحد ~' + Math.round(st.reach) + ' م والحريق على ' + Math.round(dist) + ' م';
+      const t0 = R.vt; while (R.vt - t0 < 9000 && st.fire > 0.02) await waitV(250);
+      if (st.fire <= 0.05) { st.fire = 0; R.cap = good ? '✅ الحريق اتطفى — الحنفية ' + h.id + ' شغالة كويس ومغطية المكان ده' : '⚠️ الحريق اتطفى بالعافية وفي وقت أطول — الحنفية ' + h.id + ' ضعيفة'; await waitV(2600); }
+      else { R.cap = '⚠️ المية مش كفاية توصل للحريق' + (st.reach < st.dist ? ' (بتوصل ' + Math.round(st.reach) + ' م والحريق على ' + Math.round(st.dist) + ' م)' : '') + ' — ' + (h.iss[0] || 'الحنفية ضعيفة'); await waitV(3200); }
+      st.spraying = false; await waitV(1200); fxClear(); }
     const fireSummary = FR => { const n = FR.dem.length || 1, W = { houses: 'بيت', plots: 'قطعة', street: 'نقطة' }[FR.demKind]; const ok = FR.hyd.filter(h => h.st === 'ok').length; return { pc: Math.round(100 * FR.cnt.ok / n), W, ok, txt: FR.hyd.length + ' حنفية (' + ok + ' شغالة) · ' + Math.round(100 * FR.cnt.ok / n) + '% من ال' + (W === 'بيت' ? 'بيوت' : 'منطقة') + ' متغطي' + (FR.cnt.none ? ' · ' + FR.cnt.none + ' ' + W + ' من غير حنفية' : '') }; };
 
     /* ----- the film: chapters built from the data ----- */
@@ -16165,13 +16213,46 @@ three/build/three.module.js:
         { t: 'التقاطعات', skip: !xs.length, run: async () => { for (const c of xs) { R.cap = (AR[c.top.s.d] || '') + ' ' + (c.top.s.path.id || '') + ' فوق ' + (AR[c.bot.s.d] || '') + ' ' + (c.bot.s.path.id || '') + ' — الفاصل ' + gapTxt2(c.gap) + (c.gap < 0.3 ? ' ⛔' : '') + (c.est ? ' (فيه عمق تقديري)' : ''); await focusCross(c); const q = crossPose(c); const a0 = Math.atan2(q.pos.z - c.p.z, q.pos.x - c.p.x), rad = Math.hypot(q.pos.x - c.p.x, q.pos.z - c.p.z); await orbit(c.p, rad, q.pos.y - c.p.y, a0, a0 + 0.5, 3500); } } },
         { t: 'التعارضات', skip: !cls.length, run: async () => { for (const c of cls) { R.cap = (c.r.sev === 'err' ? '⛔ ' : '⚠️ ') + c.r.msg; await focusClash(c); const a0 = Math.atan2(cam.position.z - c.pos.z, cam.position.x - c.pos.x), rad = Math.hypot(cam.position.x - c.pos.x, cam.position.z - c.pos.z); await orbit(c.pos, rad, cam.position.y - c.pos.y, a0, a0 + 0.6, 4200); } } },
         { t: 'نفق جنب ' + (P0 ? (AR[P0.d] || '') : 'الخط'), skip: !P0, run: async () => { R.cap = 'نفق جنب ' + (AR[P0.d] || '') + ' ' + (P0.id || P0.l.name) + (P0.v != null ? ' — السرعة ' + P0.v.toFixed(2) + ' م/ث' : ''); startWalk(P0); R.walk.speed = Math.max(3, P0.L3 / 10); while (R.walk && R.walk.s < P0.L3 - 0.3) await waitV(200); endWalk(); } },
-        { t: '🧯 حنفيات الحريق', skip: !hasHyd(), run: async () => { R.sel = null; renderAtt(); R.cap = 'بنحسب تغطية حنفيات الحريق…'; await waitV(50); const FR = fireOverlay(true); fB2 && fB2.classList.toggle('on', !!FR); if (!FR) return; const sm = fireSummary(FR);
-            R.cap = ''; groundTo(0.9, 1500); R.tcard = { a: '🧯 حنفيات الحريق', b: sm.txt, t: performance.now(), force: true }; await fly(new T.Vector3(C0.x + sz * 0.15, sz * 1.3 + 60, C0.z + sz * 0.55), new T.Vector3(C0.x, 0, C0.z), 2600); await waitV(3200); R.tcard = null;
-            R.cap = 'الأخضر: الشوارع اللي الخرطوم يوصلها من حنفية شغالة (' + FR.S.R + ' م) · البرتقاني: من حنفية ضعيفة · النقط الحمرا: بيوت مفيش حنفية توصلها'; await orbit(new T.Vector3(C0.x, 0, C0.z), sz * 0.9 + 40, sz * 0.75 + 40, Math.PI * 0.35, Math.PI * 0.75, 7000);
-            const bad = FR.hyd.filter(h => h.st !== 'ok').slice(0, 3); for (const h of bad) { const pn = R.firePins.find(q => q.h === h); R.cap = (h.st === 'bad' ? '⛔ ' : '⚠️ ') + 'الحنفية ' + h.id + ': ' + h.iss.join(' · '); await fly(pn.p.clone().add(new T.Vector3(45, 60, 45)), pn.p.clone(), 2200); await waitV(3200); }
-            const sg3 = FR.sugg.slice(0, 3); for (let i = 0; i < sg3.length; i++) { const pn = R.firePins.find(q => q.sg === sg3[i]); R.cap = '➕ حنفية مقترحة ' + (i + 1) + ': هنا في فجوة — لو اتحطت حنفية على الخط ده (' + (sg3[i].dia ? sg3[i].dia + ' مم' : '') + ') هتغطي ' + sg3[i].n + ' ' + sm.W + ' مش متغطي'; await fly(pn.p.clone().add(new T.Vector3(55, 75, 55)), pn.p.clone(), 2200); await waitV(3200); }
-            const after = FR.coverAfter != null ? Math.round(100 * (FR.cnt.ok + FR.coverAfter) / (FR.dem.length || 1)) : null;
-            R.cap = sm.pc >= 95 ? '✅ التوزيع منطقي: تقريبًا كل ال' + (sm.W === 'بيت' ? 'بيوت' : 'منطقة') + ' عليها حنفية شغالة' : '⚠️ التغطية دلوقتي ' + sm.pc + '%' + (FR.sugg.length && after != null ? ' — بـ ' + FR.sugg.length + ' حنفية جديدة في الأماكن الزرقا توصل ' + after + '%' : ''); await fly(new T.Vector3(C0.x, sz * 1.5 + 70, C0.z + sz * 0.35), new T.Vector3(C0.x, 0, C0.z), 2400); await waitV(4200); } },
+        { t: '🧯 حنفيات الحريق', skip: !hasHyd(), run: async () => { R.sel = null; renderAtt(); R.cap = 'بنحسب تغطية حنفيات الحريق…'; await waitV(50); const FR = fireOverlay(true); fB2 && fB2.classList.toggle('on', !!FR); if (!FR) return; const sm = fireSummary(FR); const S2 = FR.S; const W = sm.W, Wp = W === 'بيت' ? 'البيوت' : W === 'قطعة' ? 'القطع' : 'النقط';
+            const readMs = t => Math.max(3200, String(t).length * 60); const say = async (t, extra) => { R.cap = t; await waitV(readMs(t) + (extra || 0)); };
+            const slide = async (a, rows, step) => { R.cap = ''; R.tcard = { a, rows, t: performance.now(), step: step || 1500, force: true }; await waitV(900 + rows.length * (step || 1500) + rows.reduce((x, r) => x + r.length, 0) * 35 + 1500); R.tcard = null; await waitV(400); };
+            const hOk = FR.hyd.filter(h => h.st === 'ok'), hW = FR.hyd.filter(h => h.st === 'weak'), hB = FR.hyd.filter(h => h.st === 'bad'); const crit = FR.hyd.filter(h => (h.only || 0) >= 10); const n = FR.dem.length || 1; const pct = v => Math.round(100 * v / n) + '%';
+            const after = FR.coverAfter != null ? Math.round(100 * (FR.cnt.ok + FR.coverAfter) / n) : null;
+            // 1. why hydrants matter
+            await slide('🧯 حنفيات الحريق — ليه بنفحصها؟', ['حنفية الحريق نقطة على شبكة المياه، الدفاع المدني بيركّب فيها الخرطوم وقت الحريق.', 'عشان تنفع لازم 3 حاجات مع بعض: تكون قريبة من ' + Wp + '، وعلى خط مياه كبير كفاية، والضغط فيها يفضل كويس وهي بتسحب مية كتير.', 'هنمشي على الحاجات دي واحدة واحدة على المشروع ده، ونشوف في الآخر التوزيع منطقي ولا لأ.']);
+            // 2. the criteria and why
+            await slide('📏 المعايير اللي بنقيس بيها', ['مدى الخرطوم ' + S2.R + ' م ' + (S2.mode === 'circle' ? 'في دايرة حوالين الحنفية' : 'ماشي على الشارع — لأن الخرطوم بيتسحب في الشارع ومبيعديش من فوق البيوت') + '.', 'أقل قطر للخط اللي عليه الحنفية ' + S2.minD + ' مم — الخط الأصغر مبيقدرش يدي تصرف الحريق.', 'تصرف الحريق ' + S2.fireQ + ' لتر/ث (حوالي ' + Math.round(S2.fireQ * 60) + ' لتر في الدقيقة) — ده اللي الحنفية بتسحبه وهي شغالة.', 'أقل ضغط متبقي ' + S2.pmin + ' بار وهي بتسحب التصرف ده — أقل من كده المية مش هتطلع بقوة كفاية. الضغط اتحسب بالحل الهيدروليكي للشبكة كلها.']);
+            // 3. the map
+            groundTo(0.9, 1500); await fly(new T.Vector3(C0.x + sz * 0.15, sz * 1.3 + 60, C0.z + sz * 0.55), new T.Vector3(C0.x, 0, C0.z), 2600);
+            await say('🗺 ده المشروع من فوق: الشرايط الخضرا هي الشوارع اللي الخرطوم يوصلها من حنفية شغالة كويس');
+            await say('🟠 البرتقاني: شوارع بتوصلها حنفية ضعيفة بس · 🔴 النقط الحمرا: ' + Wp + ' اللي مفيش حنفية توصلها · 🔵 العمدان الزرقا: أماكن مقترحة لحنفيات جديدة');
+            await orbit(new T.Vector3(C0.x, 0, C0.z), sz * 0.9 + 40, sz * 0.75 + 40, Math.PI * 0.35, Math.PI * 0.75, 6500);
+            // 4. the numbers
+            await slide('📊 الأرقام', [FR.hyd.length + ' حنفية في المشروع: ' + hOk.length + ' شغالة كويس' + (hW.length ? '، ' + hW.length + ' ضعيفة' : '') + (hB.length ? '، ' + hB.length + ' مش شغالة' : '') + '.', 'التغطية: ' + pct(FR.cnt.ok) + ' من ' + Wp + ' (' + FR.cnt.ok + ' ' + W + ') عليها حنفية شغالة في المدى' + (FR.cnt.weak ? '، و' + pct(FR.cnt.weak) + ' عليها حنفية ضعيفة بس' : '') + '.', FR.cnt.none ? FR.cnt.none + ' ' + W + ' (' + pct(FR.cnt.none) + ') مفيش أي حنفية توصلهم — دول أخطر حاجة في الفحص.' : 'مفيش ' + W + ' من غير حنفية.', crit.length ? crit.length + ' حنفية هي الوحيدة اللي مغطية 10 ' + W + ' أو أكتر — لو واحدة منهم عطلت المنطقة تبقى من غير حماية.' : 'مفيش منطقة معتمدة على حنفية واحدة بس.'].concat(FR.spacing.length ? [FR.spacing.length + ' مرة فيه حنفيتين قريبين من بعض أقل من ' + S2.minSp + ' م — تكرار ممكن ننقل واحدة منهم لمكان محتاجها.'] : []), 1700);
+            // 5. a good hydrant, close up: water out, fire out
+            const good = hOk.slice().sort((a, b) => (b.cover || 0) - (a.cover || 0))[0];
+            if (good) { const pn = R.firePins.find(q => q.h === good); await fly(pn.p.clone().add(new T.Vector3(9, 6, 9)), pn.p.clone(), 2200);
+              await say('🔎 دي الحنفية ' + good.id + ': على خط قطره ' + (good.dia ? good.dia + ' مم' : 'غير معروف') + ' وبتغطي ' + (good.cover || 0) + ' ' + W + (good.pres != null ? ' — ضغطها وهي بتسحب ' + S2.fireQ + ' لتر/ث بيبقى ' + good.pres.toFixed(1) + ' بار' : ''));
+              await fireDemo(FR, good, pn);
+              await say('💡 ليه نجحت؟ ' + (good.pres != null ? 'الضغط ' + good.pres.toFixed(1) + ' بار أكبر من ' + S2.pmin + ' المطلوب، ' : '') + 'والخط ' + (good.dia || '') + ' مم كفاية يدي التصرف، فالمية وصلت للحريق وطفته'); }
+            // 6. a weak one, same test
+            const weak = hW[0] || hB[0]; if (weak) { const pn = R.firePins.find(q => q.h === weak); await fly(pn.p.clone().add(new T.Vector3(9, 6, 9)), pn.p.clone(), 2200);
+              await say('⚠️ دلوقتي نفس التجربة عند الحنفية ' + weak.id + ': ' + weak.iss.join(' · '));
+              await fireDemo(FR, weak, pn);
+              await say('💡 الحل: ' + (weak.dia != null && weak.dia < S2.minD ? 'نوصّل الحنفية بخط ' + S2.minD + ' مم أو أكبر، أو نكبّر الخط اللي هي عليه' : 'نراجع ضغط الشبكة عند الحنفية دي (مصدر التغذية / أقطار الخطوط اللي قبلها)')); }
+            // 7. the rest of the problem hydrants
+            for (const h of hW.concat(hB).filter(x => x !== weak).slice(0, 3)) { const pn = R.firePins.find(q => q.h === h); await fly(pn.p.clone().add(new T.Vector3(45, 60, 45)), pn.p.clone(), 2200); await say((h.st === 'bad' ? '⛔ ' : '⚠️ ') + 'الحنفية ' + h.id + ': ' + h.iss.join(' · ')); }
+            // 8. hydrants nothing else backs up
+            for (const h of crit.slice(0, 2)) { const pn = R.firePins.find(q => q.h === h); await fly(pn.p.clone().add(new T.Vector3(50, 65, 50)), pn.p.clone(), 2200); await say('🎯 الحنفية ' + h.id + ' هي الوحيدة اللي مغطية ' + h.only + ' ' + W + ' هنا — لازم تفضل شغالة دايمًا، ويستحسن حنفية تانية تساندها'); }
+            // 9. where new hydrants should go
+            const sg3 = FR.sugg.slice(0, 4); for (let i = 0; i < sg3.length; i++) { const pn = R.firePins.find(q => q.sg === sg3[i]); await fly(pn.p.clone().add(new T.Vector3(55, 75, 55)), pn.p.clone(), 2200); await say('➕ حنفية مقترحة ' + (i + 1) + ': المنطقة دي مفيهاش حنفية في المدى. حنفية هنا على الخط ' + (sg3[i].dia ? sg3[i].dia + ' مم' : '') + ' هتغطي ' + sg3[i].n + ' ' + W + ' — اخترنا المكان اللي بيغطي أكبر عدد ممكن'); }
+            // 10. verdict + what to do
+            await fly(new T.Vector3(C0.x, sz * 1.5 + 70, C0.z + sz * 0.35), new T.Vector3(C0.x, 0, C0.z), 2400);
+            const verdict = sm.pc >= 95 && !hB.length ? '✅ التوزيع منطقي: تقريبًا كل ' + Wp + ' عليها حنفية شغالة في المدى.' : sm.pc >= 80 ? '⚠️ التوزيع مقبول، بس فيه فجوات أو حنفيات ضعيفة محتاجة معالجة.' : '⛔ التوزيع فيه مشكلة: جزء كبير من ' + Wp + ' من غير تغطية حنفية شغالة.';
+            const recs = [verdict, 'التغطية دلوقتي ' + sm.pc + '%' + (FR.sugg.length && after != null ? ' — ولو اتضافت ' + FR.sugg.length + ' حنفية في الأماكن الزرقا توصل ' + after + '%.' : '.')];
+            if (hW.length || hB.length) recs.push('نعالج ' + (hW.length + hB.length) + ' حنفية ضعيفة/مش شغالة: خط أكبر أو مراجعة الضغط.'); if (FR.spacing.length) recs.push('نراجع الحنفيات المكررة (' + FR.spacing.length + ') — ممكن ننقل واحدة لمكان فاضي بدل ما نضيف جديدة.'); if (crit.length) recs.push('نهتم بصيانة الحنفيات اللي لوحدها مغطية مناطق (' + crit.length + ').');
+            recs.push('المعايير (المدى، القطر، التصرف، الضغط) بتتعدل من أداة الحريق حسب اشتراطات الدفاع المدني للمشروع.');
+            await slide('📋 الخلاصة والتوصيات', recs, 1600); } },
         { t: 'الملخص', run: async () => { R.cap = ''; R.sel = null; renderAtt(); groundTo(0.5, 2500); await fly(new T.Vector3(C0.x + sz * 0.7, sz * 0.7 + 25, C0.z + sz * 0.9), new T.Vector3(C0.x, -1, C0.z), 3500);
             R.tcard = { a: 'الملخص', b: nets.map(depthLine).join('  ·  ') + '  ·  ✚ ' + B.crossings.length + ' تقاطع  ·  ⛔ ' + B.counts.err + ' تعارض  ·  ⚠️ ' + B.counts.warn + ' تنبيه', t: performance.now() }; await waitV(6000); R.tcard = null; } }
       ]; return L.filter(c => !c.skip); }
@@ -16298,7 +16379,12 @@ three/build/three.module.js:
       if (cap && !R.tcard) { const kk = Math.min(1, (now - (R._capT || 0)) / 380), ek = 1 - Math.pow(1 - kk, 3); c.save(); c.globalAlpha = ek; c.font = Fn(s, 19, true); c.textAlign = 'center'; const L2 = wrapTxt(c, cap, w * 0.62); L2.forEach((t, i) => { const tw2 = c.measureText(t).width + 36 * s, y = h - (78 + (L2.length - 1 - i) * 34) * s + (1 - ek) * 16 * s; c.fillStyle = 'rgba(0,0,0,.72)'; rr(c, w / 2 - tw2 / 2, y - 16 * s, tw2, 32 * s, 8 * s); c.fill(); c.fillStyle = '#22d3ee'; c.fillRect(w / 2 - tw2 / 2 + 8 * s, y + 13 * s, (tw2 - 16 * s) * ek, 2 * s); c.fillStyle = '#fff'; c.fillText(t, w / 2, y); }); c.restore(); }
       if (R.paused) { c.font = Fn(s, 14, true); c.textAlign = 'center'; c.fillStyle = 'rgba(253,224,71,.95)'; rr(c, w / 2 - 170 * s, 12 * s, 340 * s, 30 * s, 15 * s); c.fill(); c.fillStyle = '#111'; c.fillText('⏸ الفيلم واقف — لف براحتك ودوس على أي حاجة', w / 2, 27 * s); }
       // title card
-      if (R.tcard && (set.showTitle !== false || R.tcard.force)) { const k = Math.min(1, (now - R.tcard.t) / 900); c.globalAlpha = k; c.fillStyle = 'rgba(2,10,18,.55)'; c.fillRect(0, h * 0.34, w, h * 0.32); c.textAlign = 'center'; c.font = Fn(s, 42, true); c.fillStyle = '#fff'; c.fillText(R.tcard.a, w / 2, h * 0.44); c.font = Fn(s, 17); c.fillStyle = '#7dd3fc'; wrapTxt(c, R.tcard.b, w * 0.8).forEach((t, i) => c.fillText(t, w / 2, h * 0.52 + i * 28 * s)); c.globalAlpha = 1; }
+      if (R.tcard && R.tcard.rows) { const T0 = R.tcard; const k = Math.min(1, (now - T0.t) / 600); c.save(); c.globalAlpha = k; c.fillStyle = 'rgba(2,10,18,.86)'; c.fillRect(0, 0, w, h);
+        const pw = Math.min(w * 0.86, 980 * s); c.font = Fn(s, 17); const lines = []; T0.rows.forEach((r, i) => { const L2 = wrapTxt(c, r, pw - 70 * s); L2.forEach((t, j) => lines.push([i, j, t])); });
+        const ph = (96 + lines.length * 30 + T0.rows.length * 10) * s; const px = (w - pw) / 2, py = Math.max(20 * s, (h - ph) / 2); c.fillStyle = 'rgba(10,26,38,.96)'; rr(c, px, py, pw, ph, 18 * s); c.fill(); c.strokeStyle = '#22d3ee'; c.lineWidth = 2 * s; c.stroke();
+        c.textAlign = 'right'; c.direction = 'rtl'; c.fillStyle = '#fff'; c.font = Fn(s, 30, true); c.fillText(T0.a, px + pw - 30 * s, py + 46 * s); c.fillStyle = '#22d3ee'; c.fillRect(px + pw - 30 * s - 120 * s, py + 70 * s, 120 * s, 3 * s);
+        let y = py + 104 * s, last = -1; c.font = Fn(s, 17); lines.forEach(([i, j, t]) => { const appear = Math.min(1, Math.max(0, (now - T0.t - 500 - i * (T0.step || 1400)) / 450)); if (i !== last) { y += 10 * s; last = i; } if (appear > 0) { c.globalAlpha = k * appear; c.fillStyle = j === 0 ? '#e2e8f0' : '#cbd5e1'; if (j === 0) { c.fillStyle = '#22d3ee'; c.beginPath(); c.arc(px + pw - 34 * s, y - 1 * s, 4 * s, 0, 7); c.fill(); c.fillStyle = '#e2e8f0'; } c.fillText(t, px + pw - 48 * s + (1 - appear) * 20 * s, y); } y += 30 * s; }); c.restore(); }
+      else if (R.tcard && (set.showTitle !== false || R.tcard.force)) { const k = Math.min(1, (now - R.tcard.t) / 900); c.globalAlpha = k; c.fillStyle = 'rgba(2,10,18,.55)'; c.fillRect(0, h * 0.34, w, h * 0.32); c.textAlign = 'center'; c.font = Fn(s, 42, true); c.fillStyle = '#fff'; c.fillText(R.tcard.a, w / 2, h * 0.44); c.font = Fn(s, 17); c.fillStyle = '#7dd3fc'; wrapTxt(c, R.tcard.b, w * 0.8).forEach((t, i) => c.fillText(t, w / 2, h * 0.52 + i * 28 * s)); c.globalAlpha = 1; }
       // in the video: the map and the section as insets
       if (rec && set.recLayout === 'full') { const iw = 330 * s, ih = 250 * s; const by = h - ih - 90 * s; [[mapCv, 14 * s, '🗺 مكانك على الخريطة'], [secCv, w - iw - 14 * s, '📐 القطاع عند الخط الأصفر']].forEach(([cv2, x, t]) => { c.fillStyle = 'rgba(6,18,29,.9)'; rr(c, x - 4 * s, by - 26 * s, iw + 8 * s, ih + 30 * s, 10 * s); c.fill(); c.drawImage(cv2, x, by, iw, ih); c.fillStyle = '#67e8f9'; c.font = Fn(s, 12, true); c.textAlign = 'right'; c.fillText(t, x + iw - 4 * s, by - 12 * s); }); }
       if (rec && !R._composing) { const g2 = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.45, w / 2, h / 2, Math.max(w, h) * 0.75); g2.addColorStop(0, 'rgba(0,0,0,0)'); g2.addColorStop(1, 'rgba(0,0,0,.35)'); c.fillStyle = g2; c.fillRect(0, 0, w, h);
@@ -16313,6 +16399,7 @@ three/build/three.module.js:
     const fArr = B.flow.geometry.attributes.position; let fr = 0;
     const loop = now => { if (!R || R.wrap !== wrap) return; const dt = Math.min(0.1, (now - last) / 1000); last = now; const time = (now - R.t0) / 1000; fr++;
       if (R.gFade) R.gFade(now); if (R.rt) R.rt(now); keyMove(dt);
+      if (R.fx && R.fx.length && !R.paused) R.fx.slice().forEach(f => f(dt));
       if (!R.paused && !R.rt) { R.vt += dt * 1000; const as = R.anims.slice(); as.forEach(a => { const k = Math.min(1, (R.vt - a.t0) / a.ms); a.fn(k); if (k >= 1) { R.anims.splice(R.anims.indexOf(a), 1); a.res(); } }); }
       let F;
       if (R.walk && R.walk.P.segs) { const sg = R.walk.P.segs.find(x => R.walk.s <= x.s1) || R.walk.P.segs[R.walk.P.segs.length - 1]; const H = sg.P.hyd; const k = R.walk.P.segs.indexOf(sg) + 1; const dep = sg.P.gys[0] - (sg.P.pts[0].y - sg.P.r0);
@@ -16338,11 +16425,12 @@ three/build/three.module.js:
       R.raf = requestAnimationFrame(loop); };
     R.raf = requestAnimationFrame(loop);
     R.api = { startTour, gotoCh, pauseTour, resume, focusClash, focusCross, nextClash, startWalk, selPath, B, CH, section: () => sec0 };
+    R.api.fireDemo = async () => { const FR = R.fire || fireOverlay(true); if (!FR) return; const h = FR.hyd.find(x => x.st === 'ok') || FR.hyd[0]; const pn = R.firePins.find(q => q.h === h); await fireDemo(FR, h, pn); };
     R.layers = layers; R.meta = Object.assign({}, meta); delete R.meta.resume;
     if (meta.resume) { const rs = meta.resume; cam.position.copy(rs.pos); ctl.target.copy(rs.tgt); ctl.update(); help.style.display = 'none'; const P = B.paths.find(q => q.f === rs.f); if (P) selPath(P); else { for (const s3 of B.structs) if (s3.f === rs.f) { R.sel = { kind: 'struct', it: s3, p: new T.Vector3(s3.x, s3.y1 || 0, s3.z) }; renderAtt(); break; } } }
     GV._v3d = R;
   }
-  function close() { if (!R) return; if (R.onKey) { window.removeEventListener('keydown', R.onKey); window.removeEventListener('keyup', R.onKey); } if (R.rec) try { R.rec.mr.stop(); } catch (e) { } if (R.tour) R.tour.alive = false; cancelAnimationFrame(R.raf); window.removeEventListener('resize', R.size); try { R.ren.dispose(); } catch (e) { } R.wrap.remove(); R = null; GV._v3d = null; }
+  function close() { if (!R) return; try { (R.fxObjs || []).forEach(o => o.geometry && o.geometry.dispose()); } catch (e) { } if (R.onKey) { window.removeEventListener('keydown', R.onKey); window.removeEventListener('keyup', R.onKey); } if (R.rec) try { R.rec.mr.stop(); } catch (e) { } if (R.tour) R.tour.alive = false; cancelAnimationFrame(R.raf); window.removeEventListener('resize', R.size); try { R.ren.dispose(); } catch (e) { } R.wrap.remove(); R = null; GV._v3d = null; }
   GV.open3D = open;
   /* ---------- launcher: which data ---------- */
   const sh = el('div', 'sheet panel right'); sh.id = 'v3dSheet';
@@ -17216,7 +17304,7 @@ three/build/three.module.js:
    has added its own tiles, so new tools land in the right section automatically. */
 (function () {
   'use strict';
-  window.GV_APPV = 'v84';
+  window.GV_APPV = 'v85';
   const GV = window.GV; const { $, el } = GV;
   const CATS = [
     { id: 'flow', ic: '🚀', t: 'مسارات الشغل الكاملة', d: 'من أول الملف لحد التسليم خطوة بخطوة', m: ['من الكاد لـ GIS', 'فحص وتسليم داتا GIS'] },
