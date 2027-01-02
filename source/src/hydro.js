@@ -88,6 +88,8 @@
     // demands: total by pipe length (half to each end)
     const totL = Pr.reduce((a, p) => a + p.L, 0) || 1; const Qt = S.demand * S.peak / 1000; const dem = new Float64Array(J.length);
     Pr.forEach(p => { p.D = p.D || 0.1; p.Cv = S.cFromMat ? (p.C || CMAT(p.mat) || S.C) : (p.C || S.C); const share = Qt * p.L / totL / 2; [p.n1, p.n2].forEach(n => { if (idx.has(n)) dem[idx.get(n)] += share; }); p.r = 10.67 * Math.max(p.L, 0.1) / (Math.pow(p.Cv, 1.852) * Math.pow(p.D, 4.87)); p.Q = Math.PI * p.D * p.D / 4 * 0.3; });
+    // extra point demands (a hydrant running during a fire): added at the nearest junction
+    (S.extra || []).forEach(e => { const q = N.XY(e.ll); let b = null; J.forEach((nd, i) => { const d = Math.hypot(nd.x - q[0], nd.y - q[1]); if (!b || d < b.d) b = { i, d, nd }; }); if (b) { dem[b.i] += e.q; e.node = b.nd; e.snap = b.d; } });
     const n = J.length; const H = new Float64Array(n).fill(H0); let it = 0, err = 1;
     const Hof = nd => nd === src ? H0 : H[idx.get(nd)];
     for (; it < 80 && err > 1e-6; it++) {
@@ -257,5 +259,5 @@
     + '.hy-story{margin:10px 0;padding:10px;border-radius:12px;border:1px solid var(--accent);background:var(--bg)}.hy-st{display:flex;flex-direction:column;gap:2px;padding:6px 0;border-bottom:1px solid var(--line);line-height:1.65;font-size:13px}.hy-st:last-of-type{border:0}.hy-tr summary{cursor:pointer;padding:6px 0;color:var(--accent);font-size:13px}.hy-tr .hy-row{border-inline-start-color:#38bdf8;margin:3px 0;width:100%}'
     + '.hy-arr i{display:block;font-size:13px;line-height:14px;text-align:center;font-style:normal;text-shadow:0 0 3px #000}.hy-tip{direction:rtl;text-align:right;line-height:1.6}';
   document.head.appendChild(css);
-  GV._hydro = { sewer, water, network };
+  GV._hydro = { sewer, water, network, cfgW: () => cfg('water') };
 })();
