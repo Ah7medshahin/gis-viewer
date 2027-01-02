@@ -21,8 +21,8 @@
   const isHydF = f => { const p = f.properties || {}; return Object.keys(p).some(k => /type|kind|class|subtype|desc|نوع/i.test(k) && RE_HYD.test(String(p[k] || ''))); };
 
   /* ---------- data ---------- */
-  function detect() {
-    const ls = allLayers(); const hyd = [], mains = [], plots = [];
+  function detect(only) {
+    const ls = only ? only.filter(l => l.features && l.features.length) : allLayers(); const hyd = [], mains = [], plots = [];
     ls.forEach(l => { const t = gtype(l), d = discL(l);
       if (/Point/.test(t) && (RE_HYD.test(l.name) || (d === 'water' && l.features.some(isHydF)))) hyd.push(l);
       if (/LineString/.test(t) && d === 'water') mains.push(l);
@@ -183,7 +183,7 @@
     s4.appendChild(gr);
     const go = el('button', 'open-btn', '▶ حلّل التغطية'); b.appendChild(go); const out = el('div'); b.appendChild(out);
     go.onclick = () => { $('#busy').classList.add('show'); $('#busyText').textContent = 'بحسب تغطية الحنفيات…';
-      setTimeout(() => { try { R = analyse(Object.assign({}, S, { hyd: PK.hyd, mains: PK.mains, plots: PK.plots })); overlay(); legend(); draw(); startLoop(); results(out); }
+      setTimeout(() => { try { R = analyse(Object.assign({}, S, { hyd: PK.hyd, mains: PK.mains, plots: PK.plots })); GV.fireLast = R; overlay(); legend(); draw(); startLoop(); results(out); }
         catch (e) { GV.showMsg('التحليل موقف:\n' + (e.message || e)); } finally { $('#busy').classList.remove('show'); } }, 30); };
     if (R) results(out);
     GV.openSheet('#fireSheet');
@@ -222,6 +222,9 @@
     lst('🧯 كل الحنفيات', r.hyd.slice().sort((a, c) => c.cover - a.cover), h => { const x = el('button', 'hy-row' + (h.st === 'ok' ? '' : h.st === 'bad' ? ' err' : ' warn')); if (h.st === 'ok') x.style.borderInlineStartColor = '#22c55e'; x.innerHTML = '<b>' + esc(h.id) + '</b><small>بتغطي ' + (h.cover || 0) + ' ' + W + (h.only ? ' (هي الوحيدة لـ ' + h.only + ')' : '') + (h.pres != null ? ' · ' + fmt(h.pres, 2) + ' بار وقت الحريق' : '') + (h.dia ? ' · خط ' + fmt(h.dia, 0) + ' مم' : '') + '</small>'; x.onclick = () => go(h.x, h.y, 19); return x; });
     out.appendChild(el('div', 'note', 'المعايير قابلة للتعديل فوق حسب اشتراطات المشروع/الدفاع المدني. القياس بيعتبر الخطوط الرئيسية هي الشوارع. ' + (r.demKind === 'street' ? '⚠️ مفيش توصيلات منزلية ولا قطع، فاتقاس على نقط كل 20 م على الشارع. ' : '') + 'اتحسب في ' + r.ms + ' ms.'));
   }
+  // for the 3D view / film: find hydrants among given layers, run the analysis with the saved settings
+  GV.fireDetect = ls => detect(ls);
+  GV.fireAuto = ls => { const d = detect(ls); if (!d.hyd.length || !d.mains.length) return null; const S = cfg(); const r = analyse(Object.assign({}, S, { hyd: d.hyd, mains: d.mains, plots: d.plots })); GV.fireLast = r; return r; };
   GV.openFire = render; GV._fire = { fireAt, st: () => ({ clickOn, has: !!R }) };
   const bt = el('button', 'tool'); bt.innerHTML = '<span>🧯</span><b>تغطية حنفيات الحريق</b><small>المناطق اللي كل حنفية بتغطيها · الضغط وقت الحريق · الفجوات والمقترح</small>'; bt.onclick = () => GV.openFire();
   { const t = [...document.querySelectorAll('#toolsSheet .tool b')].find(b => b.textContent === 'المشروع وفحص التعارضات'); if (t) t.parentNode.parentNode.insertBefore(bt, t.parentNode); }
